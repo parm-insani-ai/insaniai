@@ -140,4 +140,23 @@ policy in `docs/PRODUCT.md`.
 
 All schema changes go through Alembic migrations in
 `apps/api/alembic/versions/`. The initial migration establishes every
-entity above.
+entity above. `alembic check` must report no drift before a commit.
+
+## Tenancy
+
+`organization_id` is a non-null foreign key on `companies`,
+`developments`, `opportunities`, `agent_runs` and `approval_requests`,
+and nullable on `audit_log`. Child rows (requirements, capabilities,
+evidence) are reached only through an owned parent. Every API query
+filters by the caller's organization.
+
+`organizations.agents_paused` is the emergency stop: the worker claims
+no runs for a paused organization. `agent_runs.attempts` counts
+executions; `(organization_id, idempotency_key)` is unique.
+
+## Not yet used: PostGIS and pgvector
+
+The schema stores latitude/longitude as plain numerics and has no vector
+columns. Neither extension is required to run Phase 1, and neither has
+been exercised. They are introduced by migration in the phase that first
+needs them (geographic matching, semantic search).

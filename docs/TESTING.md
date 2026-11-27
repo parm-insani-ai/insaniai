@@ -17,8 +17,11 @@
 ## Test infrastructure
 
 - Backend: `pytest`, `pytest-asyncio`, `httpx.AsyncClient` with
-  `ASGITransport`, `pytest-postgresql` (or a docker-compose postgres).
-- Frontend: Vitest for unit, Playwright for E2E.
+  `ASGITransport`, against a real PostgreSQL database (`insani_test`,
+  override with `TEST_DATABASE_URL`). Tables are truncated before every
+  test. Run: `cd apps/api && pytest`.
+- Frontend: `npm run typecheck` and `npm run build`. Vitest and a
+  committed Playwright suite are not set up yet.
 - Agent evals: canned HTML/PDF/JSON fixtures under
   `apps/api/tests/agent_fixtures/`. Each agent eval runs with mock
   adapters so no live API is required.

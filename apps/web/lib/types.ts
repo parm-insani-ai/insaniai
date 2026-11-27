@@ -1,0 +1,100 @@
+export type Page<T> = { items: T[]; total: number };
+
+export type User = { id: string; email: string; name: string; role: string; is_active: boolean };
+export type Tokens = { access_token: string; refresh_token: string; user: User };
+
+export type Overview = {
+  developments: number;
+  companies: number;
+  active_participants: number;
+  opportunities: number;
+  pending_approvals: number;
+  agent_runs_queued: number;
+  agent_runs_failed: number;
+  agents_paused: boolean;
+  data_is_mock: boolean;
+};
+
+export type Category = { id: string; category_type: string; slug: string; name: string };
+
+export type Development = {
+  id: string;
+  name: string;
+  address: string;
+  municipality: string;
+  development_type: string;
+  residential_units: number | null;
+  floors: number | null;
+  estimated_project_value_low: string | null;
+  estimated_project_value_high: string | null;
+  status: string;
+  planning_application_status: string;
+  building_permit_status: string;
+  confidence: string;
+  last_verified_at: string | null;
+};
+
+export type Company = {
+  id: string;
+  legal_name: string;
+  operating_name: string;
+  website: string;
+  public_email: string;
+  public_phone: string;
+  city: string;
+  province: string;
+  participation_status: string;
+  verification_status: string;
+  capabilities?: Category[];
+};
+
+export type Evidence = {
+  field_name: string;
+  extracted_value: string;
+  confidence: string;
+  source_url: string;
+  publisher: string;
+  extracted_at: string;
+};
+
+export type Opportunity = {
+  id: string;
+  title: string;
+  stage: string;
+  confidence: string;
+  created_at: string;
+};
+
+export type AgentInfo = {
+  name: string;
+  description: string;
+  tools: string[];
+  queued: number;
+  running: number;
+  last_status: string | null;
+  last_run_at: string | null;
+};
+
+export type AgentRun = {
+  id: string;
+  agent: string;
+  status: string;
+  attempts: number;
+  outputs_json: Record<string, unknown>;
+  error_message: string;
+  wall_seconds: string;
+  created_at: string;
+};
+
+export type Approval = {
+  id: string;
+  category: string;
+  proposed_action_json: Record<string, unknown>;
+  supporting_evidence_json: Record<string, unknown>;
+  affected_parties_json: unknown[];
+  risk_flags_json: unknown[];
+  status: string;
+  expires_at: string;
+  operator_note: string;
+  created_at: string;
+};

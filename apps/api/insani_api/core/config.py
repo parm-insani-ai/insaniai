@@ -40,9 +40,6 @@ class Settings(BaseSettings):
     # Secrets encryption (must not equal jwt_secret in production)
     encryption_key: str = "dev-fernet-key-change-in-production"
 
-    # Jobs
-    redis_url: str = "redis://localhost:6379/0"
-
     # Object storage
     s3_endpoint_url: str = ""
     s3_bucket: str = "insani-documents-dev"

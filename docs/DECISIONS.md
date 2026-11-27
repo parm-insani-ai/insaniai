@@ -80,11 +80,41 @@ decisions get a new numbered section.
 - **Consequences:** more ceremony on each release of agent capability,
   but a single, observable choke point.
 
-## ADR 007 — Job queue choice (deferred)
+## ADR 007 — Postgres-backed agent run queue
 
 - **Date:** 2026-11-27
-- **Status:** Open
-- **Options:** dramatiq, RQ, Celery, custom Postgres-backed queue.
-- **Pending:** evaluate against Phase 1 exit criteria. Default to
-  dramatiq unless it proves awkward for long-running agent jobs with
-  external HTTP dependencies.
+- **Status:** Accepted
+- **Decision:** `agent_runs` rows are the queue. A worker process
+  (`insani_api.workers.runner`) claims the oldest queued run with
+  `SELECT … FOR UPDATE SKIP LOCKED`, executes it in one transaction, and
+  records the outcome.
+- **Why not dramatiq/Celery + Redis:** the run row already has to exist
+  for audit, idempotency and the operator UI. A second system of record
+  for the same job adds a dependency and a consistency problem without
+  adding capability at V1 volumes.
+- **Properties:** idempotency key unique per organization; up to 3
+  attempts; a run whose worker dies is requeued after twice the time
+  budget; a failed run's writes are rolled back; per-organization
+  emergency stop (`organizations.agents_paused`).
+- **Revisit when:** runs need sub-second pickup, fan-out, or more than a
+  handful of concurrent workers.
+
+## ADR 008 — Operator tokens in sessionStorage (interim)
+
+- **Date:** 2026-11-27
+- **Status:** Accepted for the internal operator console; revisit in Phase 8
+- **Decision:** the web app keeps the access and refresh token in
+  `sessionStorage`. They end with the browser tab.
+- **Trade-off:** readable by script if an XSS bug exists. Mitigations:
+  React escaping, no third-party scripts, 15-minute access tokens,
+  single-use rotating refresh tokens. Production hardening should move
+  the refresh token to an httpOnly, SameSite cookie.
+
+## ADR 009 — Hand-built Tailwind components instead of shadcn/ui (for now)
+
+- **Date:** 2026-11-27
+- **Status:** Accepted for Phase 1
+- **Decision:** Phase 1 screens use a small local component set
+  (`apps/web/components/ui.tsx`). shadcn/ui is adopted when a screen
+  needs components that are costly to hand-build (comboboxes, date
+  pickers, data grids).

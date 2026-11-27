@@ -37,8 +37,8 @@ to the legacy directories.
 
 ## Development commands
 
-The new stack is bootstrapped progressively. Until each piece exists, these
-commands will fail — that is expected.
+Requires PostgreSQL 16 with a database and role matching `DATABASE_URL`
+(default `insani` / `insani`). Tests use a separate `insani_test` database.
 
 **New API (apps/api):**
 
@@ -48,6 +48,8 @@ python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn insani_api.main:app --reload --port 8000
+python -m insani_api.workers.runner   # second terminal: executes agent runs
+python -m insani_api.seed             # optional: load the MOCK Halifax dataset
 ```
 
 **New web (apps/web):**
@@ -62,7 +64,7 @@ npm run dev     # http://localhost:3000
 
 ```bash
 cd apps/api && pytest
-cd apps/web && npm test
+cd apps/web && npm run typecheck && npm run build
 ```
 
 ## Working rules (non-negotiable)
@@ -82,7 +84,7 @@ cd apps/web && npm test
    code — never by the LLM.
 6. **Opportunities are not tenders.** An inferred procurement requirement
    is never presented externally as an authorized tender.
-7. **Attribute every commit** with `Co-Authored-By: Claude Opus 4.7`.
+7. **Attribute every commit** with a `Co-Authored-By: Claude …` trailer.
 
 ## What NOT to build in V1
 

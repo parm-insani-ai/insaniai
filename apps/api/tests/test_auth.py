@@ -78,7 +78,7 @@ async def test_role_enforcement(client, admin):
 async def test_every_v1_route_requires_auth(client):
     from insani_api.main import app
 
-    public = {"/v1/auth/bootstrap", "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout"}
+    public = {"/v1/auth/status", "/v1/auth/bootstrap", "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout"}
     checked = 0
     for route in app.routes:
         path = getattr(route, "path", "")
@@ -90,3 +90,9 @@ async def test_every_v1_route_requires_auth(client):
             assert r.status_code == 401, f"{method} {path} -> {r.status_code}"
             checked += 1
     assert checked > 15
+
+
+async def test_status_reports_bootstrap_state(client):
+    assert (await client.get("/v1/auth/status")).json() == {"needs_bootstrap": True}
+    await bootstrap(client)
+    assert (await client.get("/v1/auth/status")).json() == {"needs_bootstrap": False}

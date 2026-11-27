@@ -8,6 +8,9 @@
   bcrypt as we move accounts across).
 - Short-lived access tokens (JWT, 15 min) + rotating refresh tokens
   stored in DB and revocable per device.
+- No public signup. `POST /v1/auth/bootstrap` works only while the users
+  table is empty; after that only an admin can create users.
+- The web console stores tokens in `sessionStorage` (ADR 008).
 - External participants: **no account**. They receive signed, expiring
   URLs scoped to a single opportunity / procurement event / bid.
 

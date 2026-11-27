@@ -58,7 +58,51 @@ activate as extensions of the same transaction engine.
 
 ## Current status
 
-**Phase 1 (Foundation)** — in progress. See `docs/ROADMAP.md` for details.
+**Phase 1 (Foundation)** — complete. See `TASKS.md` for what is verified
+and what is not, and `docs/ROADMAP.md` for what comes next.
+
+All discovery data is currently **mock** (fictional Halifax records,
+labelled MOCK in the UI). No live data source, LLM call, or outbound
+email is wired up yet.
+
+## Running locally
+
+You need Python 3.11+, Node 20+, and PostgreSQL 16.
+
+One-time database setup (in `psql` as the postgres superuser):
+
+```sql
+CREATE ROLE insani LOGIN PASSWORD 'insani';
+CREATE DATABASE insani OWNER insani;
+CREATE DATABASE insani_test OWNER insani;   -- only needed to run tests
+```
+
+Then three terminals (Windows PowerShell shown):
+
+```powershell
+# 1. API
+cd apps\api
+python -m venv .venv ; .\.venv\Scripts\Activate
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn insani_api.main:app --port 8000
+
+# 2. Agent worker
+cd apps\api ; .\.venv\Scripts\Activate
+python -m insani_api.workers.runner
+
+# 3. Web console
+cd apps\web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The first visit asks you to create the
+administrator account. Then open **Agents** and queue the two discovery
+runs (or run `python -m insani_api.seed`).
+
+Stop the legacy app first if it is running: it uses the same ports
+(8000 and 3000).
 
 The legacy construction AI copilot under `insani-backend/` and
 `insani-project/` is retained only until the new stack replaces it. No

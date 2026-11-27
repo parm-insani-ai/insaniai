@@ -63,6 +63,13 @@ async def _issue_tokens(db: AsyncSession, user: User, request: Request) -> Token
     )
 
 
+@router.get("/auth/status")
+async def auth_status(db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+    """Tells the login screen whether first-time setup is still open."""
+    any_user = (await db.execute(select(User.id).limit(1))).scalar_one_or_none()
+    return {"needs_bootstrap": any_user is None}
+
+
 @router.post("/auth/bootstrap", response_model=TokenResponse, status_code=201)
 @limiter.limit("5/minute")
 async def bootstrap(request: Request, body: BootstrapRequest, db: AsyncSession = Depends(get_db)):
