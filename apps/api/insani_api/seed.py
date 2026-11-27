@@ -11,7 +11,6 @@ import asyncio
 
 from sqlalchemy import select
 
-from insani_api.core.config import settings
 from insani_api.core.db import async_session_factory, engine
 from insani_api.models import AgentRun, Organization
 from insani_api.services import orchestrator
@@ -19,8 +18,6 @@ from insani_api.services.ingest_service import ensure_categories
 
 
 async def main() -> None:
-    if not settings.discovery_mock:
-        raise SystemExit("DISCOVERY_MOCK is false: refusing to load mock data.")
     async with async_session_factory() as db:
         await ensure_categories(db)
         orgs = (await db.execute(select(Organization))).scalars().all()
@@ -30,7 +27,7 @@ async def main() -> None:
         for org in orgs:
             for agent in ("discovery_dev", "discovery_biz"):
                 run, _ = await orchestrator.enqueue(
-                    db, organization_id=org.id, agent=agent, inputs={}
+                    db, organization_id=org.id, agent=agent, inputs={"source": "mock"}
                 )
                 ids.append(run.id)
         await db.commit()

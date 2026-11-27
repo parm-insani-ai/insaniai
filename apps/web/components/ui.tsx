@@ -80,3 +80,29 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
 
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+export function Pager({
+  offset, limit, total, onChange,
+}: { offset: number; limit: number; total: number; onChange: (offset: number) => void }) {
+  if (total <= limit) return null;
+  return (
+    <div className="flex items-center justify-between border-t border-line px-4 py-2 text-sm text-ink-soft">
+      <span>
+        {offset + 1}–{Math.min(offset + limit, total)} of {total}
+      </span>
+      <span className="flex gap-2">
+        <button className="btn" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
+          Previous
+        </button>
+        <button className="btn" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>
+          Next
+        </button>
+      </span>
+    </div>
+  );
+}
+
+export const money = (v: string | number | null | undefined) =>
+  v == null
+    ? null
+    : Number(v).toLocaleString("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });

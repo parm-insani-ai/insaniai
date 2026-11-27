@@ -80,6 +80,9 @@ class DevelopmentRecord(BaseModel):
     completion_estimate: Optional[datetime] = None
     confidence: ConfidenceTierLiteral = "inferred"
     sources: list[SourceRef] = Field(default_factory=list)
+    # Per-field tier where it differs from the record (e.g. an applicant's
+    # own cost estimate inside an otherwise authoritative permit record).
+    field_confidence: dict[str, ConfidenceTierLiteral] = Field(default_factory=dict)
     dedupe_key: str = ""
 
     @field_validator("sources")

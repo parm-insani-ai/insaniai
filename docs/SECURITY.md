@@ -14,6 +14,13 @@
 - External participants: **no account**. They receive signed, expiring
   URLs scoped to a single opportunity / procurement event / bid.
 
+## Outbound network (server side)
+
+The API and worker call exactly one external host:
+`services2.arcgis.com` (Halifax open data, read-only, no credentials).
+The operator's browser additionally loads map tiles from
+`tile.openstreetmap.org`. No other outbound calls exist yet.
+
 ## Authorization
 
 - **Role-based access control.** Roles: `admin`, `operator`,

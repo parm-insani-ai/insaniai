@@ -154,6 +154,19 @@ filters by the caller's organization.
 no runs for a paused organization. `agent_runs.attempts` counts
 executions; `(organization_id, idempotency_key)` is unique.
 
+## Entity resolution tables
+
+- `companies.name_key` — legal name without punctuation or legal
+  suffixes; identity for dedupe. Trigram (GIN) indexed.
+- `duplicate_candidates` — a pair of records that may be the same
+  (`entity_type`, `entity_a_id` < `entity_b_id`, `score`, `reason`,
+  `status` pending | merged | dismissed, who resolved it and when).
+- `entity_aliases` — after a merge, the absorbed record's identity key
+  pointing at the surviving record.
+
+Requires the `pg_trgm` extension (created by the migration; it is a
+trusted extension, so the database owner can create it).
+
 ## Not yet used: PostGIS and pgvector
 
 The schema stores latitude/longitude as plain numerics and has no vector

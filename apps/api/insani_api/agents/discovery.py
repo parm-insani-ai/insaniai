@@ -1,12 +1,14 @@
-"""Agents 01 and 02 — Phase 1 versions.
+"""Agents 01 and 02 — discovery.
 
-In Phase 1 these are deterministic pipelines over the mock adapters:
-fetch -> validate against the agent I/O schema -> persist through a tool.
-No LLM is called yet. LLM-based extraction from live sources is Phase 2;
-the contract (inputs, outputs, tools) stays the same.
+Deterministic pipelines: fetch from a source adapter -> validate against
+the agent I/O schema -> persist through a tool -> flag possible duplicates.
+The sources read so far are structured, so no LLM is involved. LLM
+extraction is added when an unstructured source (web pages, PDFs) is.
 """
 
 from __future__ import annotations
+
+from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -17,6 +19,10 @@ from insani_api.schemas.agent_io import CompanyRecord, DevelopmentRecord
 class DiscoveryInput(BaseModel):
     region: str = "hrm"
     trade: str | None = None
+    # None = the source configured on the server.
+    source: Literal["mock", "hrm_permits"] | None = None
+    # Live permit source only: smallest project value (CAD) worth ingesting.
+    min_value: int = Field(default=1_000_000, ge=0, le=10_000_000_000)
 
 
 class DiscoveryOutput(BaseModel):
@@ -25,18 +31,22 @@ class DiscoveryOutput(BaseModel):
     updated: int = 0
     rejected: int = 0
     rejection_reasons: list[str] = Field(default_factory=list)
-    data_source: str = "mock"
+    duplicates_flagged: int = 0
+    data_source: str = ""
 
 
 class DevelopmentDiscoveryAgent(Agent[DiscoveryInput, DiscoveryOutput]):
     name = "discovery_dev"
     input_schema = DiscoveryInput
     output_schema = DiscoveryOutput
-    tools = ["fetch_developments", "upsert_development"]
+    tools = ["fetch_developments", "upsert_development", "scan_duplicates"]
 
     async def run(self, ctx: AgentContext, inputs: DiscoveryInput) -> DiscoveryOutput:
         out = DiscoveryOutput()
-        raw = await ctx.tool("fetch_developments", region=inputs.region)
+        fetched = await ctx.tool(
+            "fetch_developments", region=inputs.region, source=inputs.source, min_value=inputs.min_value
+        )
+        raw, out.data_source = fetched["records"], fetched["source"]
         out.fetched = len(raw)
         for item in raw:
             try:
@@ -50,6 +60,8 @@ class DevelopmentDiscoveryAgent(Agent[DiscoveryInput, DiscoveryOutput]):
                 out.created += 1
             else:
                 out.updated += 1
+        out.rejection_reasons = out.rejection_reasons[:20]
+        out.duplicates_flagged = await ctx.tool("scan_duplicates")
         return out
 
 
@@ -57,11 +69,12 @@ class BusinessDiscoveryAgent(Agent[DiscoveryInput, DiscoveryOutput]):
     name = "discovery_biz"
     input_schema = DiscoveryInput
     output_schema = DiscoveryOutput
-    tools = ["fetch_businesses", "upsert_company"]
+    tools = ["fetch_businesses", "upsert_company", "scan_duplicates"]
 
     async def run(self, ctx: AgentContext, inputs: DiscoveryInput) -> DiscoveryOutput:
         out = DiscoveryOutput()
-        raw = await ctx.tool("fetch_businesses", trade=inputs.trade)
+        fetched = await ctx.tool("fetch_businesses", trade=inputs.trade, source=inputs.source)
+        raw, out.data_source = fetched["records"], fetched["source"]
         out.fetched = len(raw)
         for item in raw:
             try:
@@ -77,4 +90,6 @@ class BusinessDiscoveryAgent(Agent[DiscoveryInput, DiscoveryOutput]):
                 out.created += 1
             else:
                 out.updated += 1
+        out.rejection_reasons = out.rejection_reasons[:20]
+        out.duplicates_flagged = await ctx.tool("scan_duplicates")
         return out

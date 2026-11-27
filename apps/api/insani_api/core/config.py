@@ -53,7 +53,11 @@ class Settings(BaseSettings):
     anthropic_model_smart: str = "claude-sonnet-4-6"
 
     # Discovery adapters
-    discovery_mock: bool = True
+    # Which adapter each discovery agent reads when a run does not name one.
+    development_source: str = "mock"  # mock | hrm_permits
+    business_source: str = "mock"  # mock (real companies arrive via operator import)
+    # Hours between automatic discovery runs queued by the worker. 0 = off.
+    discovery_interval_hours: int = 0
     hrm_open_data_url: str = ""
     tavily_api_key: str = ""
     serper_api_key: str = ""

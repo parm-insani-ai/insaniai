@@ -65,6 +65,11 @@ class UserCreate(BaseModel):
 
 
 # ── Core entities ───────────────────────────────────────────────────
+class UserUpdate(BaseModel):
+    role: Optional[RoleLiteral] = None
+    is_active: Optional[bool] = None
+
+
 class CategoryOut(ORM):
     id: uuid.UUID
     category_type: str
@@ -159,6 +164,55 @@ class CompanyUpdate(BaseModel):
     city: Optional[str] = Field(default=None, max_length=100)
     province: Optional[str] = Field(default=None, max_length=100)
     participation_status: Optional[CompanyStatusLiteral] = None
+
+
+class CompanyImportRow(BaseModel):
+    legal_name: str = Field(min_length=1, max_length=500)
+    operating_name: Optional[str] = Field(default=None, max_length=500)
+    trades: list[str] = Field(default_factory=list, max_length=30)
+    website: Optional[str] = Field(default=None, max_length=500)
+    city: Optional[str] = Field(default=None, max_length=100)
+    province: Optional[str] = Field(default=None, max_length=100)
+    public_email: Optional[str] = Field(default=None, max_length=255)
+    public_phone: Optional[str] = Field(default=None, max_length=50)
+
+
+class CompanyImport(BaseModel):
+    # Where the list came from. Without it the rows are stored as `inferred`.
+    source_url: Optional[str] = Field(default=None, max_length=1000, pattern=r"^https?://\S+$")
+    publisher: str = Field(default="", max_length=255)
+    rows: list[CompanyImportRow] = Field(min_length=1, max_length=2000)
+
+
+class ImportResult(BaseModel):
+    created: int
+    updated: int
+    confidence: str
+    unknown_trades: list[str]
+    duplicates_flagged: int
+
+
+class DuplicateSide(BaseModel):
+    id: uuid.UUID
+    name: str
+    detail: str
+    confidence: str
+    evidence_count: int
+    created_at: datetime
+
+
+class DuplicateOut(BaseModel):
+    id: uuid.UUID
+    entity_type: str
+    score: Decimal
+    reason: str
+    status: str
+    a: DuplicateSide
+    b: DuplicateSide
+
+
+class MergeRequest(BaseModel):
+    keep: uuid.UUID
 
 
 class EvidenceOut(BaseModel):
@@ -258,4 +312,9 @@ class OverviewOut(BaseModel):
     agent_runs_queued: int
     agent_runs_failed: int
     agents_paused: bool
-    data_is_mock: bool
+    pending_duplicates: int
+    has_mock_data: bool
+    development_source: str
+    business_source: str
+    # Licence attribution lines that must be shown with the data.
+    attributions: list[dict[str, str]]

@@ -12,7 +12,11 @@ export type Overview = {
   agent_runs_queued: number;
   agent_runs_failed: number;
   agents_paused: boolean;
-  data_is_mock: boolean;
+  pending_duplicates: number;
+  has_mock_data: boolean;
+  development_source: string;
+  business_source: string;
+  attributions: { text: string; url: string }[];
 };
 
 export type Category = { id: string; category_type: string; slug: string; name: string };
@@ -22,6 +26,8 @@ export type Development = {
   name: string;
   address: string;
   municipality: string;
+  latitude: string | null;
+  longitude: string | null;
   development_type: string;
   residential_units: number | null;
   floors: number | null;
@@ -97,4 +103,31 @@ export type Approval = {
   expires_at: string;
   operator_note: string;
   created_at: string;
+};
+
+export type DuplicateSide = {
+  id: string;
+  name: string;
+  detail: string;
+  confidence: string;
+  evidence_count: number;
+  created_at: string;
+};
+
+export type Duplicate = {
+  id: string;
+  entity_type: "development" | "company";
+  score: string;
+  reason: string;
+  status: string;
+  a: DuplicateSide;
+  b: DuplicateSide;
+};
+
+export type ImportResult = {
+  created: number;
+  updated: number;
+  confidence: string;
+  unknown_trades: string[];
+  duplicates_flagged: number;
 };

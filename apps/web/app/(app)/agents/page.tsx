@@ -8,7 +8,9 @@ import { Badge, Empty, ErrorNote, PageHeader, human, when } from "@/components/u
 function summary(r: AgentRun) {
   if (r.error_message) return r.error_message;
   const o = r.outputs_json;
-  if ("created" in o) return `fetched ${o.fetched}, created ${o.created}, updated ${o.updated}, rejected ${o.rejected} (${o.data_source})`;
+  if ("created" in o)
+    return `fetched ${o.fetched}, created ${o.created}, updated ${o.updated}, rejected ${o.rejected}` +
+      `${o.duplicates_flagged ? `, ${o.duplicates_flagged} possible duplicates` : ""} (source: ${String(o.data_source).replace(/_/g, " ")})`;
   if (o.awaiting_approval) return "Waiting for an operator decision in Approvals";
   return "";
 }
@@ -18,6 +20,8 @@ export default function AgentsPage() {
   const runs = useApi<Page<AgentRun>>("/v1/agent-runs?limit=25", 3000);
   const overview = useApi<Overview>("/v1/overview", 3000);
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState("hrm_permits");
+  const [minValue, setMinValue] = useState("1000000");
 
   async function act(path: string, body: unknown = {}) {
     try {
@@ -53,7 +57,49 @@ export default function AgentsPage() {
             <div className="mt-1 text-xs text-ink-faint">
               {a.queued} queued · {a.running} running · last {when(a.last_run_at)}
             </div>
-            <button className="btn mt-3" onClick={() => act("/v1/agent-runs", { agent: a.name })}>Queue run</button>
+            {a.name === "discovery_dev" && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="label">Source</span>
+                  <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
+                    <option value="hrm_permits">Halifax building permits (live)</option>
+                    <option value="mock">Mock data</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="label">Min value ($)</span>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    disabled={source !== "hrm_permits"}
+                    value={minValue}
+                    onChange={(e) => setMinValue(e.target.value.replace(/[^0-9]/g, ""))}
+                  />
+                </label>
+              </div>
+            )}
+            {a.name === "discovery_biz" && (
+              <p className="mt-3 text-xs text-warn">
+                Mock data only. There is no live business source yet; add real companies with Import on the
+                Companies page.
+              </p>
+            )}
+            <button
+              className="btn mt-3"
+              onClick={() =>
+                act("/v1/agent-runs", {
+                  agent: a.name,
+                  inputs:
+                    a.name === "discovery_dev"
+                      ? { source, min_value: Number(minValue) || 0 }
+                      : a.name === "discovery_biz"
+                        ? { source: "mock" }
+                        : {},
+                })
+              }
+            >
+              Queue run
+            </button>
           </div>
         ))}
       </div>

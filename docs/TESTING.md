@@ -40,6 +40,10 @@
 
 ### Phase 2 — Market discovery
 
+Status: met for developments (tested against recorded samples of the
+live service, and run live). Business discovery has evidence for every
+field but only from mock data or operator import.
+
 - Running the dev-discovery agent twice against the same mock does not
   create duplicate `developments` rows (dedupe test).
 - Running the biz-discovery agent produces companies with evidence rows

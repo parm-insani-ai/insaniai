@@ -246,6 +246,13 @@ class Company(Base):
     __table_args__ = (
         Index("ix_companies_status", "participation_status"),
         Index("ix_companies_name_lower", text("lower(legal_name)")),
+        Index("ix_companies_org_name_key", "organization_id", "name_key"),
+        Index(
+            "ix_companies_name_key_trgm",
+            "name_key",
+            postgresql_using="gin",
+            postgresql_ops={"name_key": "gin_trgm_ops"},
+        ),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
@@ -255,6 +262,8 @@ class Company(Base):
         nullable=False,
     )
     legal_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    # Legal name without punctuation or legal suffixes; identity for dedupe.
+    name_key: Mapped[str] = mapped_column(String(500), default="", server_default="", nullable=False)
     operating_name: Mapped[str] = mapped_column(String(500), default="")
     business_type: Mapped[str] = mapped_column(String(100), default="")
 
@@ -762,6 +771,54 @@ class Evidence(Base):
 # ─────────────────────────────────────────────────────────────────────
 # Agents, approvals, audit
 # ─────────────────────────────────────────────────────────────────────
+
+class EntityAlias(Base):
+    """An identity key that now belongs to another record (after a merge).
+
+    Lets discovery recognise a merged-away record instead of recreating it.
+    """
+
+    __tablename__ = "entity_aliases"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "entity_type", "alias_key", name="uq_entity_alias"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    alias_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True, nullable=False)
+
+
+class DuplicateCandidate(Base):
+    """Two records that may describe the same real-world entity.
+
+    Raised by the resolution scan; an operator merges or dismisses it.
+    `entity_a_id` is always the smaller id so a pair is stored once.
+    """
+
+    __tablename__ = "duplicate_candidates"
+    __table_args__ = (
+        UniqueConstraint("entity_type", "entity_a_id", "entity_b_id", name="uq_duplicate_pair"),
+        Index("ix_duplicates_org_status", "organization_id", "status"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False)  # development | company
+    entity_a_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    entity_b_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    score: Mapped[Decimal] = mapped_column(Numeric(4, 3), nullable=False)
+    reason: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)  # pending | merged | dismissed
+    resolved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 
 class AgentRun(Base):
     __tablename__ = "agent_runs"

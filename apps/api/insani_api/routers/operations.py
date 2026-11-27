@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from insani_api.adapters.discovery import hrm_permits
 from insani_api.core.config import settings
 from insani_api.core.db import get_db
 from insani_api.core.security import (
@@ -26,6 +27,7 @@ from insani_api.models import (
     Company,
     CompanyStatus,
     Development,
+    DuplicateCandidate,
     Opportunity,
     Organization,
 )
@@ -65,7 +67,20 @@ async def overview(p: Principal = Depends(current_principal), db: AsyncSession =
         agent_runs_queued=await _count(db, AgentRun, o, AgentRun.status == AgentRunStatus.QUEUED.value),
         agent_runs_failed=await _count(db, AgentRun, o, AgentRun.status == AgentRunStatus.FAILED.value),
         agents_paused=org.agents_paused,
-        data_is_mock=settings.discovery_mock,
+        pending_duplicates=await _count(
+            db, DuplicateCandidate, o, DuplicateCandidate.status == "pending"
+        ),
+        has_mock_data=bool(
+            await _count(db, Development, o, Development.name.like("MOCK%"))
+            or await _count(db, Company, o, Company.legal_name.like("MOCK%"))
+        ),
+        development_source=settings.development_source,
+        business_source=settings.business_source,
+        attributions=(
+            [{"text": hrm_permits.ATTRIBUTION, "url": hrm_permits.LICENCE_URL}]
+            if await _count(db, Development, o, Development.dedupe_key.like("hrm-permit:%"))
+            else []
+        ),
     )
 
 

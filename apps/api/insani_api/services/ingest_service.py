@@ -12,7 +12,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from insani_api.models import (
@@ -21,6 +21,7 @@ from insani_api.models import (
     CompanyStatus,
     Development,
     DevelopmentStatus,
+    EntityAlias,
     Evidence,
     MarketplaceCategory,
     Source,
@@ -57,9 +58,36 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
 
 
+_STREET_ABBREVIATIONS = {
+    "street": "st", "road": "rd", "avenue": "ave", "drive": "dr", "boulevard": "blvd",
+    "lane": "ln", "court": "crt", "highway": "hwy", "place": "pl", "terrace": "terr",
+    "crescent": "cres", "parkway": "pkwy", "square": "sq", "north": "n", "south": "s",
+    "east": "e", "west": "w",
+}
+_ADDRESS_TAIL = {"ns", "nova", "scotia", "canada"}
+_LEGAL_WORDS = {
+    "ltd", "limited", "inc", "incorporated", "corp", "corporation", "co", "company",
+    "llc", "ulc", "lp", "the",
+}
+
+
+def address_key(address: str | None) -> str:
+    """'6100 Quinpool Road, Halifax, Nova Scotia' == '6100 quinpool rd halifax'."""
+    tokens = _norm(address or "").split()
+    while tokens and tokens[-1] in _ADDRESS_TAIL:
+        tokens.pop()
+    return " ".join(_STREET_ABBREVIATIONS.get(t, t) for t in tokens)
+
+
+def company_name_key(name: str) -> str:
+    """'Harbour Electric Ltd.' == 'HARBOUR ELECTRIC LIMITED' == 'harbour electric'."""
+    tokens = _norm((name or "").replace("&", " and ")).split()
+    return " ".join([t for t in tokens if t not in _LEGAL_WORDS] or tokens)
+
+
 def development_dedupe_key(name: str, address: str | None) -> str:
     """Address when known (most stable), otherwise the normalised name."""
-    return _norm(address) if address and _norm(address) else _norm(name)
+    return address_key(address) or _norm(name)
 
 
 async def ensure_categories(db: AsyncSession) -> int:
@@ -95,6 +123,7 @@ async def _record_evidence(
     confidence: str,
     sources: list[SourceRef],
     agent_run_id: uuid.UUID | None,
+    field_confidence: dict[str, str] | None = None,
 ) -> int:
     """One evidence row per (field, source). Re-ingest updates in place."""
     written = 0
@@ -117,6 +146,7 @@ async def _record_evidence(
         for field, value in fields.items():
             if value is None or value == "":
                 continue  # unknown stays unknown: no evidence row
+            tier = (field_confidence or {}).get(field, confidence)
             row = existing.get(field)
             if row is None:
                 db.add(
@@ -125,7 +155,7 @@ async def _record_evidence(
                         entity_id=entity_id,
                         field_name=field,
                         extracted_value=str(value),
-                        confidence=confidence,
+                        confidence=tier,
                         source_id=src.id,
                         extracted_by_agent_run_id=agent_run_id,
                     )
@@ -133,8 +163,26 @@ async def _record_evidence(
                 written += 1
             else:
                 row.extracted_value = str(value)
-                row.confidence = confidence
+                row.confidence = tier
     return written
+
+
+async def _aliased(db: AsyncSession, organization_id: uuid.UUID, model, entity_type: str, key: str):
+    """The record that absorbed `key` in an earlier merge, if any."""
+    if not key:
+        return None
+    return (
+        await db.execute(
+            select(model)
+            .join(EntityAlias, EntityAlias.entity_id == model.id)
+            .where(
+                EntityAlias.organization_id == organization_id,
+                EntityAlias.entity_type == entity_type,
+                EntityAlias.alias_key == key,
+                model.organization_id == organization_id,
+            )
+        )
+    ).scalars().first()
 
 
 _DEV_FIELDS = [
@@ -162,6 +210,8 @@ async def upsert_development(
             )
         )
     ).scalars().first()
+    merged_into = None if dev else await _aliased(db, organization_id, Development, "development", key)
+    dev = dev or merged_into
     created = dev is None
     if created:
         dev = Development(organization_id=organization_id, name=record.name, dedupe_key=key)
@@ -171,12 +221,13 @@ async def upsert_development(
     valid_status = {s.value for s in DevelopmentStatus}
     for field in _DEV_FIELDS:
         value = data.get(field)
-        if value is None:
-            continue  # never overwrite a known value with unknown
+        if value is None or merged_into is not None:
+            continue  # never overwrite known with unknown, or a merge keeper with the merged record
         if field == "status" and value not in valid_status:
             continue
         setattr(dev, field, value)
-    dev.confidence = record.confidence
+    if merged_into is None:
+        dev.confidence = record.confidence
     dev.last_verified_at = datetime.now(timezone.utc)
     await db.flush()
 
@@ -188,6 +239,7 @@ async def upsert_development(
         confidence=record.confidence,
         sources=record.sources,
         agent_run_id=agent_run_id,
+        field_confidence=record.field_confidence,
     )
     return dev, created
 
@@ -199,19 +251,22 @@ async def upsert_company(
     agent_run_id: uuid.UUID | None = None,
 ) -> tuple[Company, bool]:
     """Returns (company, created). New companies always start as `discovered`."""
+    key = company_name_key(record.legal_name)
     company = (
         await db.execute(
-            select(Company).where(
-                Company.organization_id == organization_id,
-                func.lower(Company.legal_name) == record.legal_name.lower(),
-            )
+            select(Company)
+            .where(Company.organization_id == organization_id, Company.name_key == key)
+            .order_by(Company.created_at)
         )
     ).scalars().first()
+    merged_into = None if company else await _aliased(db, organization_id, Company, "company", key)
+    company = company or merged_into
     created = company is None
     if created:
         company = Company(
             organization_id=organization_id,
             legal_name=record.legal_name,
+            name_key=key,
             participation_status=CompanyStatus.DISCOVERED.value,
         )
         db.add(company)
@@ -226,9 +281,10 @@ async def upsert_company(
         "public_phone": record.public_phone,
     }
     for field, value in fields.items():
-        if value is not None:
+        if value is not None and merged_into is None:
             setattr(company, field, value)
-    company.verification_status = record.confidence
+    if merged_into is None:
+        company.verification_status = record.confidence
     company.last_verified_at = datetime.now(timezone.utc)
     await db.flush()
 

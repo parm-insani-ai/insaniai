@@ -11,6 +11,7 @@ export const NAV: { href: string; label: string; phase?: number }[] = [
   { href: "/", label: "Overview" },
   { href: "/developments", label: "Developments" },
   { href: "/companies", label: "Companies" },
+  { href: "/review", label: "Data review" },
   { href: "/market-intelligence", label: "Market intelligence", phase: 3 },
   { href: "/opportunities", label: "Opportunities" },
   { href: "/subcontracting", label: "Subcontracting", phase: 4 },
@@ -20,7 +21,7 @@ export const NAV: { href: string; label: string; phase?: number }[] = [
   { href: "/approvals", label: "Approvals" },
   { href: "/agents", label: "Agents" },
   { href: "/revenue", label: "Revenue", phase: 8 },
-  { href: "/settings", label: "Settings", phase: 2 },
+  { href: "/settings", label: "Settings" },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -60,6 +61,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   }`}
                 >
                   <span>{n.label}</span>
+                  {n.href === "/review" && !!o?.pending_duplicates && (
+                    <span className="rounded-full bg-warn-tint px-1.5 text-xs font-semibold text-warn">
+                      {o.pending_duplicates}
+                    </span>
+                  )}
                   {n.href === "/approvals" && !!o?.pending_approvals && (
                     <span className="rounded-full bg-warn-tint px-1.5 text-xs font-semibold text-warn">
                       {o.pending_approvals}
@@ -86,10 +92,10 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </nav>
       <div className="min-w-0 flex-1">
-        {o?.data_is_mock && (
+        {o?.has_mock_data && (
           <div className="border-b border-warn/20 bg-warn-tint px-6 py-1.5 text-xs font-medium text-warn">
-            MOCK DATA — developments and companies are fictional seed records, not real Halifax projects or
-            businesses. External actions are disabled.
+            MOCK DATA PRESENT — records whose name starts with “MOCK” are fictional seed records, not real
+            Halifax projects or businesses. External actions are disabled.
           </div>
         )}
         {o?.agents_paused && (
@@ -98,6 +104,15 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         )}
         <main className="mx-auto max-w-6xl px-6 py-6">{children}</main>
+        {!!o?.attributions.length && (
+          <footer className="mx-auto max-w-6xl px-6 pb-6 text-xs text-ink-faint">
+            {o.attributions.map((a) => (
+              <a key={a.url} href={a.url} target="_blank" rel="noreferrer" className="underline">
+                {a.text}
+              </a>
+            ))}
+          </footer>
+        )}
       </div>
     </div>
   );

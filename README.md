@@ -61,9 +61,14 @@ activate as extensions of the same transaction engine.
 **Phase 1 (Foundation)** — complete. See `TASKS.md` for what is verified
 and what is not, and `docs/ROADMAP.md` for what comes next.
 
-All discovery data is currently **mock** (fictional Halifax records,
-labelled MOCK in the UI). No live data source, LLM call, or outbound
-email is wired up yet.
+**Phase 2 (Market discovery)** — complete for developments.
+
+- **Developments are real**: active Halifax building permits read live
+  from Halifax Open Data. Contains information licenced under the Open
+  Government Licence—Halifax.
+- **Companies are not discovered automatically yet.** Import your own
+  list (CSV) on the Companies page, or load fictional MOCK companies.
+- No LLM call or outbound email is wired up yet.
 
 ## Running locally
 
@@ -98,8 +103,12 @@ npm run dev
 ```
 
 Open http://localhost:3000. The first visit asks you to create the
-administrator account. Then open **Agents** and queue the two discovery
-runs (or run `python -m insani_api.seed`).
+administrator account. Then open **Agents** and queue a development
+discovery run (source: Halifax building permits). The API machine needs
+internet access to `services2.arcgis.com` for that.
+
+After pulling new code, run `alembic upgrade head` again before starting
+the API.
 
 Stop the legacy app first if it is running: it uses the same ports
 (8000 and 3000).

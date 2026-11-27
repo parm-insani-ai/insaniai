@@ -3,13 +3,16 @@
 Override with TEST_DATABASE_URL. Every test starts from empty tables.
 """
 
+import inspect
 import os
 
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://insani:insani@localhost:5432/insani_test"
 )
 os.environ["RATE_LIMIT_ENABLED"] = "false"
-os.environ["DISCOVERY_MOCK"] = "true"
+os.environ["DEVELOPMENT_SOURCE"] = "mock"
+os.environ["BUSINESS_SOURCE"] = "mock"
+os.environ["DISCOVERY_INTERVAL_HOURS"] = "0"
 os.environ["EXTERNAL_ACTIONS_ENABLED"] = "false"
 
 import pytest  # noqa: E402
@@ -30,7 +33,8 @@ def pytest_collection_modifyitems(items):
     # connection pool is never used from two loops.
     marker = pytest.mark.asyncio(loop_scope="session")
     for item in items:
-        item.add_marker(marker, append=False)
+        if inspect.iscoroutinefunction(getattr(item, "function", None)):
+            item.add_marker(marker, append=False)
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
@@ -38,6 +42,7 @@ async def _schema():
     assert "test" in os.environ["DATABASE_URL"], "refusing to run against a non-test database"
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
         await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()

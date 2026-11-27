@@ -6,12 +6,13 @@ the system has no users. After that, admins create users via /v1/users.
 
 
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from insani_api.core.config import settings
@@ -33,6 +34,7 @@ from insani_api.schemas.api import (
     RefreshRequest,
     TokenResponse,
     UserCreate,
+    UserUpdate,
     UserOut,
 )
 from insani_api.services import ingest_service
@@ -185,4 +187,45 @@ async def create_user(
             after_json={"role": body.role},
         )
     )
+    return user
+
+
+@router.patch("/users/{user_id}", response_model=UserOut, tags=["Users"])
+async def update_user(
+    user_id: uuid.UUID,
+    body: UserUpdate,
+    principal: Principal = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    if user_id == principal.user_id:
+        # Prevents an organization from locking itself out.
+        raise HTTPException(status.HTTP_409_CONFLICT, "You cannot change your own role or status")
+    user = (
+        await db.execute(
+            select(User).where(User.id == user_id, User.organization_id == principal.organization_id)
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    before = {k: getattr(user, k) for k in changes}
+    for k, v in changes.items():
+        setattr(user, k, v)
+    if changes.get("is_active") is False:
+        await db.execute(
+            update(RefreshToken).where(RefreshToken.user_id == user.id).values(is_revoked=True)
+        )
+    db.add(
+        AuditLog(
+            organization_id=principal.organization_id,
+            actor_user_id=principal.user_id,
+            action="user.updated",
+            entity_type="user",
+            entity_id=user.id,
+            before_json=before,
+            after_json=changes,
+        )
+    )
+    await db.flush()
+    await db.refresh(user)
     return user

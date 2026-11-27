@@ -68,7 +68,7 @@ async def test_business_discovery(client, admin, factory):
         with_caps += bool(d["capabilities"])
     assert with_caps > 0
     ov = (await client.get("/v1/overview", headers=admin)).json()
-    assert ov["companies"] == cos["total"] and ov["active_participants"] == 0 and ov["data_is_mock"]
+    assert ov["companies"] == cos["total"] and ov["active_participants"] == 0 and ov["has_mock_data"]
 
 
 async def test_idempotency_key_and_validation(client, admin, factory):
@@ -99,11 +99,16 @@ async def test_agent_cannot_call_ungranted_tool(client, admin, factory, monkeypa
 
 
 async def test_live_mode_fails_loudly_instead_of_using_mock(client, admin, factory, monkeypatch):
-    monkeypatch.setattr(settings, "discovery_mock", False)
-    run = await _run(client, admin, factory, "discovery_dev")
-    assert run["status"] == "failed"
-    assert "LiveAdapterNotConfigured" in run["error_message"]
+    # A source that does not exist must fail the run, never quietly use mock data.
+    monkeypatch.setattr(settings, "business_source", "ns_registry")
+    monkeypatch.setattr(settings, "development_source", "something_else")
+    for agent in ("discovery_biz", "discovery_dev"):
+        run = await _run(client, admin, factory, agent)
+        assert run["status"] == "failed", run
+        assert "LiveAdapterNotConfigured" in run["error_message"]
     assert (await client.get("/v1/developments", headers=admin)).json()["total"] == 0
+    assert (await client.get("/v1/companies", headers=admin)).json()["total"] == 0
+    assert (await client.get("/v1/overview", headers=admin)).json()["has_mock_data"] is False
 
 
 async def test_failed_run_is_retried_then_fails(client, admin, factory, monkeypatch):

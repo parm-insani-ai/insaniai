@@ -118,3 +118,53 @@ decisions get a new numbered section.
   (`apps/web/components/ui.tsx`). shadcn/ui is adopted when a screen
   needs components that are costly to hand-build (comboboxes, date
   pickers, data grids).
+
+## ADR 010 — Halifax building permits as the first live source
+
+- **Date:** 2026-11-27
+- **Status:** Accepted
+- **Source:** "PPL&C Building Permits Geolocated", Halifax Open Data
+  (ArcGIS feature service). Read-only, public, no credentials.
+- **Licence (read 2026-11-27):** Open Government Licence – Halifax v1.0.
+  Grants a worldwide, royalty-free licence "including for commercial
+  purposes". Requires the attribution "Contains information licenced
+  under the Open Government Licence—Halifax." Excludes personal
+  information and third-party rights. Says nothing about automated
+  access. The console shows the attribution wherever this data exists.
+- **What is ingested:** active new-build and addition permits at or above
+  a value threshold (default $1M). Completed, expired, withdrawn and
+  cancelled permits are skipped.
+- **What is not stored:** the free-text work description (could contain
+  names). The dataset has no applicant or owner fields.
+- **Confidence:** the record is `verified` (the municipality is the
+  permit issuer); the project value is `reported` (applicant's estimate).
+- **Known data quality issue:** declared values are unvalidated at source
+  (one single-detached house is listed at $775M). Values are shown as
+  "declared value", never corrected silently.
+- **No LLM:** the source is structured, so mapping is deterministic.
+
+## ADR 011 — Entity resolution: exact keys merge, fuzzy matches ask
+
+- **Date:** 2026-11-27
+- **Status:** Accepted
+- **Exact identity (automatic):** companies by `name_key` (legal name
+  without punctuation or legal suffixes); developments by permit number
+  for permit records, otherwise by normalised address.
+- **Uncertain matches (human decides):** same address, same coordinates,
+  similar company name (pg_trgm similarity ≥ 0.6), shared phone or
+  website create a `duplicate_candidates` row. Nothing merges on its own.
+- **Merge:** keeper's values win, loser fills blanks, evidence and
+  foreign keys move, and an `entity_aliases` row stops discovery from
+  recreating the merged record. Dismissed pairs are never raised again.
+- **Why permits are not auto-merged by address:** several permits at one
+  address can be separate buildings or phases; that is a judgement call.
+
+## ADR 012 — Real companies by operator import, not scraping
+
+- **Date:** 2026-11-27
+- **Status:** Accepted until a licensed source is found
+- **Decision:** no business directory is scraped. Operators import CSV
+  lists they are entitled to use. A list with a source URL is stored as
+  `reported` with evidence; without one it is `inferred` with none.
+- **Importing contacts nobody.** Outreach remains behind the approval
+  gate and the CASL review (Phase 4).

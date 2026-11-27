@@ -7,6 +7,7 @@ recorded in the audit log.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
@@ -29,19 +30,23 @@ from insani_api.schemas.api import (
     CategoryOut,
     CompanyCreate,
     CompanyDetail,
+    CompanyImport,
     CompanyOut,
     CompanyUpdate,
     DevelopmentCreate,
     DevelopmentOut,
     DevelopmentUpdate,
     EvidenceOut,
+    ImportResult,
     OpportunityCreate,
     OpportunityOut,
     Page,
     TransitionRequest,
 )
 from insani_api.services import opportunity_state
-from insani_api.services.ingest_service import development_dedupe_key
+from insani_api.schemas.agent_io import CompanyRecord, SourceRef
+from insani_api.services import ingest_service, resolution_service
+from insani_api.services.ingest_service import company_name_key, development_dedupe_key
 
 router = APIRouter(prefix="/v1", tags=["Entities"])
 
@@ -98,18 +103,30 @@ async def list_categories(
 async def list_developments(
     q: str | None = Query(None, max_length=200),
     status_: str | None = Query(None, alias="status", max_length=32),
+    min_value: int | None = Query(None, ge=0),
+    has_location: bool | None = None,
+    order: Literal["name", "value", "recent"] = "name",
     limit: int = Limit,
     offset: int = Offset,
     p: Principal = Depends(current_principal),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(Development).where(Development.organization_id == p.organization_id)
+    if min_value is not None:
+        stmt = stmt.where(Development.estimated_project_value_high >= min_value)
+    if has_location:
+        stmt = stmt.where(Development.latitude.is_not(None), Development.longitude.is_not(None))
     if q:
         like = f"%{q}%"
         stmt = stmt.where(or_(Development.name.ilike(like), Development.address.ilike(like)))
     if status_:
         stmt = stmt.where(Development.status == status_)
-    return await _page(db, stmt.order_by(Development.name), limit, offset)
+    ordering = {
+        "name": (Development.name, Development.id),
+        "value": (Development.estimated_project_value_high.desc().nulls_last(), Development.id),
+        "recent": (Development.created_at.desc(), Development.id),
+    }[order]
+    return await _page(db, stmt.order_by(*ordering), limit, offset)
 
 
 @router.post("/developments", response_model=DevelopmentOut, status_code=201)
@@ -189,18 +206,78 @@ async def create_company(
         await db.execute(
             select(Company.id).where(
                 Company.organization_id == p.organization_id,
-                func.lower(Company.legal_name) == body.legal_name.lower(),
+                Company.name_key == company_name_key(body.legal_name),
             )
         )
-    ).scalar_one_or_none()
+    ).first()
     if dup:
         raise HTTPException(status.HTTP_409_CONFLICT, "A company with this legal name exists")
-    company = Company(organization_id=p.organization_id, **body.model_dump())
+    company = Company(
+        organization_id=p.organization_id,
+        name_key=company_name_key(body.legal_name),
+        **body.model_dump(),
+    )
     db.add(company)
     await db.flush()
     db.add(_audit(p, "company.created", "company", company.id, after=body.model_dump()))
     await db.refresh(company)
     return company
+
+
+@router.post("/companies/import", response_model=ImportResult)
+async def import_companies(
+    body: CompanyImport, p: Principal = Depends(require_writer), db: AsyncSession = Depends(get_db)
+):
+    """Bulk-load an operator's company list. Same identity rules as discovery."""
+    # A list with a citable source is `reported`; without one it is only `inferred`.
+    confidence = "reported" if body.source_url else "inferred"
+    sources = [SourceRef(url=body.source_url, publisher=body.publisher or None)] if body.source_url else []
+    known = {
+        c.slug: c.slug
+        for c in (
+            await db.execute(
+                select(MarketplaceCategory).where(MarketplaceCategory.category_type == "trade")
+            )
+        ).scalars()
+    }
+    by_name = {
+        c.name.lower(): c.slug
+        for c in (
+            await db.execute(
+                select(MarketplaceCategory).where(MarketplaceCategory.category_type == "trade")
+            )
+        ).scalars()
+    }
+    created = updated = 0
+    unknown: set[str] = set()
+    for row in body.rows:
+        trades = []
+        for raw in row.trades:
+            t = raw.strip().lower()
+            slug = known.get(t.replace(" ", "_")) or by_name.get(t)
+            if slug:
+                trades.append(slug)
+            elif t:
+                unknown.add(raw.strip()[:100])
+        data = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in row.model_dump().items()}
+        record = CompanyRecord(**{**data, "trades": trades}, confidence=confidence, sources=sources)
+        _, was_created = await ingest_service.upsert_company(db, p.organization_id, record)
+        created += was_created
+        updated += not was_created
+    flagged = await resolution_service.scan(db, p.organization_id)
+    db.add(
+        _audit(
+            p, "company.imported", "organization", p.organization_id,
+            after={"rows": len(body.rows), "created": created, "source_url": body.source_url},
+        )
+    )
+    return ImportResult(
+        created=created,
+        updated=updated,
+        confidence=confidence,
+        unknown_trades=sorted(unknown),
+        duplicates_flagged=flagged,
+    )
 
 
 @router.get("/companies/{company_id}", response_model=CompanyDetail)

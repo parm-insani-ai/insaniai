@@ -29,6 +29,11 @@ models validated against the schemas in `packages/agent-schemas`.
   architectural portfolios, tender portals, news.
 - **Dedupe keys:** civic address + project name hash + geocoded point.
 - **Never invents:** missing fields are null, never fabricated.
+- **Implemented so far:** inputs `source` (`mock` | `hrm_permits`) and
+  `min_value`; one live source (Halifax building permits, ADR 010);
+  identity by permit number, with same-address and same-location pairs
+  sent to human review (ADR 011). Deterministic, no LLM. `since`,
+  planning data and the other listed sources are not implemented.
 
 ## Agent 02 — Business Discovery
 
@@ -39,6 +44,10 @@ models validated against the schemas in `packages/agent-schemas`.
   area, decision-makers, qualifications, portfolio, source URLs.
 - **Status:** every discovered company lands in `discovered`, never
   `active_participant`.
+- **Implemented so far:** mock source only. Real companies enter through
+  operator CSV import (ADR 012), which applies the same identity,
+  evidence and `discovered`-status rules. Decision-makers,
+  qualifications and portfolio are not collected yet.
 
 ## Agent 03 — Market Intelligence
 

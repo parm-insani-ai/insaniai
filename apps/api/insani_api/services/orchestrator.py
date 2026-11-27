@@ -21,14 +21,14 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from insani_api.adapters.discovery import mock_businesses, mock_hrm
+from insani_api.adapters.discovery import hrm_permits, mock_businesses, mock_hrm
 from insani_api.agents.base import Agent, AgentBudget, AgentContext, BudgetExceeded
 from insani_api.agents.diagnostic import DiagnosticAgent
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
 from insani_api.core.config import settings
 from insani_api.core.logging import logger
 from insani_api.models import AgentRun, AgentRunStatus, AuditLog, Organization
-from insani_api.services import approval_service, ingest_service
+from insani_api.services import approval_service, ingest_service, resolution_service
 
 MAX_ATTEMPTS = 3
 
@@ -38,8 +38,8 @@ AGENTS: dict[str, Agent] = {
 }
 
 AGENT_DESCRIPTIONS = {
-    "discovery_dev": "Development Discovery (Agent 01) — mock HRM adapter",
-    "discovery_biz": "Business Discovery (Agent 02) — mock directory adapter",
+    "discovery_dev": "Development Discovery (Agent 01) — Halifax building permits (live) or mock data",
+    "discovery_biz": "Business Discovery (Agent 02) — mock data only; no live source yet",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -51,19 +51,29 @@ class LiveAdapterNotConfigured(RuntimeError):
 def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
     """Every tool an agent could be granted, bound to this run."""
 
-    async def fetch_developments(region: str = "hrm"):
-        if not settings.discovery_mock:
-            raise LiveAdapterNotConfigured(
-                "DISCOVERY_MOCK=false but no live development adapter exists yet"
-            )
-        return await mock_hrm.fetch_developments(region=region)
+    async def fetch_developments(
+        region: str = "hrm", source: str | None = None, min_value: int = 1_000_000
+    ) -> dict:
+        src = source or settings.development_source
+        if src == "mock":
+            records = await mock_hrm.fetch_developments(region=region)
+        elif src == "hrm_permits":
+            records = await hrm_permits.fetch_developments(min_value=min_value)
+        else:
+            raise LiveAdapterNotConfigured(f"No development source named '{src}'")
+        return {"source": src, "records": records}
 
-    async def fetch_businesses(trade: str | None = None):
-        if not settings.discovery_mock:
+    async def fetch_businesses(trade: str | None = None, source: str | None = None) -> dict:
+        src = source or settings.business_source
+        if src != "mock":
+            # Never fall back to mock data when something else was asked for.
             raise LiveAdapterNotConfigured(
-                "DISCOVERY_MOCK=false but no live business adapter exists yet"
+                f"No live business source named '{src}'. Import real companies from Companies."
             )
-        return await mock_businesses.fetch_businesses(trade=trade)
+        return {"source": src, "records": await mock_businesses.fetch_businesses(trade=trade)}
+
+    async def scan_duplicates() -> int:
+        return await resolution_service.scan(db, run.organization_id)
 
     async def upsert_development(record) -> bool:
         _, created = await ingest_service.upsert_development(
@@ -105,6 +115,7 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         "upsert_development": upsert_development,
         "upsert_company": upsert_company,
         "propose_action": propose_action,
+        "scan_duplicates": scan_duplicates,
     }
 
 
@@ -262,3 +273,35 @@ async def process_next(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID |
     if run_id is not None:
         await _execute(factory, run_id)
     return run_id
+
+
+AUTO_DISCOVERY_AGENTS = ("discovery_dev", "discovery_biz")
+
+
+async def enqueue_scheduled(
+    factory: async_sessionmaker[AsyncSession], now: datetime | None = None
+) -> int:
+    """Queue this interval's automatic discovery runs. Safe to call often:
+    the idempotency key allows one run per agent per interval per organization."""
+    hours = settings.discovery_interval_hours
+    if hours <= 0:
+        return 0
+    now = now or datetime.now(timezone.utc)
+    bucket = int(now.timestamp() // (hours * 3600))
+    queued = 0
+    async with factory() as db:
+        orgs = (
+            await db.execute(select(Organization.id).where(Organization.agents_paused.is_(False)))
+        ).scalars().all()
+        for org_id in orgs:
+            for agent in AUTO_DISCOVERY_AGENTS:
+                _, created = await enqueue(
+                    db,
+                    organization_id=org_id,
+                    agent=agent,
+                    inputs={},
+                    idempotency_key=f"auto:{agent}:{hours}h:{bucket}",
+                )
+                queued += created
+        await db.commit()
+    return queued

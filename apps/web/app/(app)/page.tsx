@@ -34,6 +34,12 @@ export default function OverviewPage() {
             href="/approvals"
             tone={o.pending_approvals ? "text-warn" : ""}
           />
+          <Stat
+            label="Possible duplicates"
+            value={o.pending_duplicates}
+            href="/review"
+            tone={o.pending_duplicates ? "text-warn" : ""}
+          />
           <Stat label="Runs queued" value={o.agent_runs_queued} href="/agents" />
           <Stat
             label="Runs failed"
@@ -46,7 +52,8 @@ export default function OverviewPage() {
       {o && o.developments === 0 && o.companies === 0 && (
         <div className="card mt-5 p-4 text-sm text-ink-soft">
           Nothing discovered yet. Open <Link href="/agents" className="text-brand underline">Agents</Link> and
-          run development and business discovery. The agent worker must be running for queued runs to start.
+          run development discovery from Halifax building permits. Real companies are added by import on
+          the Companies page. The agent worker must be running for queued runs to start.
         </div>
       )}
 

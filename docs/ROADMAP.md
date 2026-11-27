@@ -4,30 +4,36 @@
 
 Eight phases. Each has an acceptance criteria list in `docs/TESTING.md`.
 
-## Phase 1 — Foundation (in progress)
-
-Build:
+## Phase 1 — Foundation (complete)
 
 - [x] Monorepo structure under `/apps` and `/packages`
 - [x] Documentation: product, architecture, DB, agents, security
-- [ ] Database schema + initial Alembic migration
-- [ ] FastAPI app shell (`apps/api`) with auth, RBAC, structured logging
-- [ ] Next.js app shell (`apps/web`) with sidebar nav + 10 blank pages
-- [ ] Durable job queue (Redis + dramatiq/RQ — decision in `DECISIONS.md`)
-- [ ] Agent execution framework (base class, context, tool registry)
-- [ ] Approval framework (table + API + UI inbox)
-- [ ] Source + evidence tracking
-- [ ] Mock adapters for discovery, email, geocoding
-- [ ] Seed script with 10 realistic fictional developments, 25 companies
+- [x] Database schema + Alembic migrations
+- [x] FastAPI app (`apps/api`) with auth, RBAC, structured logging
+- [x] Next.js operator console (`apps/web`)
+- [x] Durable job queue (Postgres-backed, ADR 007)
+- [x] Agent execution framework (base class, context, granted tools)
+- [x] Approval framework (table + API + inbox)
+- [x] Source + evidence tracking
+- [x] Mock adapters for discovery and email
+- [x] Seed command (5 mock developments, 5 mock companies)
 
-Exit test: operator signs in, runs a mock discovery job, sees evidence.
+## Phase 2 — Autonomous market discovery (complete, with gaps below)
 
-## Phase 2 — Autonomous market discovery
-
-- Development Discovery Agent against HRM mock adapter (then live)
-- Business Discovery Agent against NS construction association mock
-- Dedup and entity resolution
-- Developments page (table + map) and Companies page
+- [x] Development Discovery against live Halifax building permits
+      (Open Government Licence – Halifax), plus the mock adapter
+- [x] Scheduled discovery from the worker (`DISCOVERY_INTERVAL_HOURS`)
+- [x] Entity resolution: identity keys at ingest, possible-duplicate
+      review with merge and dismiss
+- [x] Operator company import (CSV) with provenance
+- [x] Developments page (table, filters, map) and Companies page
+- [x] User management
+- [ ] Live business source. No openly licensed registry of Nova Scotia
+      contractors has been identified; scraping a directory needs its
+      terms checked first. Real companies arrive by import until then.
+- [ ] Planning applications (pre-permit pipeline) as a second
+      development source
+- [ ] LLM extraction for unstructured sources (not needed for permits)
 
 Exit: agents ingest without duplicates; every fact has evidence.
 
