@@ -1,0 +1,143 @@
+# Insani — Database Schema
+
+**Last updated:** 2026-11-27
+
+PostgreSQL 16 with PostGIS (for addresses, service areas) and pgvector (for
+company description embeddings).
+
+All tables use:
+
+- UUID primary keys (`gen_random_uuid()`)
+- `created_at` / `updated_at` timestamps (UTC)
+- Soft deletes only where business-necessary (we prefer archival
+  statuses on business entities)
+
+## Entity catalog
+
+| Entity                | Purpose                                                    |
+| --------------------- | ---------------------------------------------------------- |
+| `organizations`       | Insani-side tenant boundary                                |
+| `users`               | Internal operators (role-scoped)                           |
+| `companies`           | External orgs (buyer / seller / dev / contractor)          |
+| `company_capabilities`| Services, products, qualifications, geographic coverage   |
+| `contacts`            | Decision-makers at companies                               |
+| `developments`        | Construction projects                                      |
+| `development_participants` | role-linked companies on a development                |
+| `project_milestones`  | Lifecycle events and procurement signals                   |
+| `marketplace_categories` | Trades, product classes, equipment classes              |
+| `procurement_requirements` | Potential or confirmed buy-side needs                 |
+| `opportunities`       | Matched buy-side need + supplier set + stage               |
+| `opportunity_matches` | A ranked company against an opportunity                    |
+| `communications`      | Outbound drafts, approved sends, inbound replies           |
+| `consents`            | Opt-in / suppression per contact + channel                 |
+| `procurement_events`  | Authorized RFPs / RFQs                                     |
+| `procurement_documents` | Drawings, specs, addenda                                 |
+| `invitations`         | Supplier invitations to a procurement event                |
+| `bids`                | Supplier submissions (confidential per-row)                |
+| `bid_evaluations`     | Structured comparisons and recommendations                 |
+| `transactions`        | Awarded deals                                              |
+| `revenue_records`     | Agreed fees, earned, invoiced, collected                   |
+| `sources`             | External URLs / document origins                           |
+| `evidence`            | Field-level links from facts to sources                    |
+| `agent_runs`          | One per agent invocation                                   |
+| `approval_requests`   | Any action awaiting operator signoff                       |
+| `audit_log`           | Every consequential change or external action              |
+
+## Core relationships
+
+```
+organizations 1─* users
+companies     *─* developments  (via development_participants)
+companies     1─* company_capabilities
+companies     1─* contacts
+developments  1─* project_milestones
+developments  1─* procurement_requirements
+procurement_requirements  1─* opportunities
+opportunities 1─* opportunity_matches  *─1 companies
+opportunities 1─* communications       *─1 contacts
+opportunities 1─? procurement_events    (0 or 1 authorized event)
+procurement_events 1─* procurement_documents
+procurement_events 1─* invitations      *─1 companies
+procurement_events 1─* bids             *─1 companies
+procurement_events 1─? bid_evaluations
+procurement_events 1─? transactions
+transactions       1─* revenue_records
+(any entity)       *─* sources          (via evidence)
+```
+
+## Confidence model
+
+Every factual field that originates from research carries an implicit
+confidence tier recorded in its `evidence` row:
+
+- `verified` — original authoritative source (e.g., permit issuer)
+- `reported` — third-party claim (news article, company website)
+- `inferred` — AI inference from indirect signals
+- `estimated` — AI numerical estimate (range stored separately)
+- `confirmed` — direct confirmation by the named external party
+
+The UI must label `inferred` and `estimated` values distinctly. Agents
+must not represent inferred values as verified in outbound communication.
+
+## Companies — participation status
+
+```
+discovered → researched → contacted → interested
+   → qualified → active_participant → inactive
+   → do_not_contact (terminal)
+```
+
+A discovered company is **not** a marketplace participant.
+
+## Developments — status
+
+```
+planned → applied → approved → permitted → under_construction
+   → topped_out → substantial_completion → closed
+```
+
+Monitoring agent updates these as public signals arrive.
+
+## Procurement signal taxonomy
+
+Stored in `project_milestones.signal_type`:
+
+- `permit_application_submitted`
+- `permit_issued`
+- `rezoning_approved`
+- `gc_appointed`
+- `trade_contractor_appointed`
+- `excavation_commenced`
+- `tender_published`
+- `schedule_published`
+- `requirement_confirmed_by_buyer` (highest-value signal)
+
+## Revenue states
+
+`revenue_records.state` is independent per model:
+
+```
+pending_agreement → agreed → earned → invoiced → collected
+                               ↘ disputed → written_off
+```
+
+Each state change is auditable. `earned` requires the opportunity to be
+at `fee_earned` or later.
+
+## Evidence rows
+
+Every row that feeds a UI label is linked to one or more `sources`:
+
+```sql
+evidence (id, entity_type, entity_id, field_name, source_id,
+          extracted_value, confidence, extracted_at, extracted_by_agent)
+```
+
+This enables "show me the source" on any field and powers the hierarchy
+policy in `docs/PRODUCT.md`.
+
+## Alembic
+
+All schema changes go through Alembic migrations in
+`apps/api/alembic/versions/`. The initial migration establishes every
+entity above.

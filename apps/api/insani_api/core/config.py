@@ -1,0 +1,100 @@
+"""Typed application settings loaded once at import time."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Runtime
+    env: str = "development"
+    log_level: str = "info"
+    is_prod: bool = False  # derived in post init
+
+    # API
+    api_port: int = 8000
+    api_public_url: str = "http://localhost:8000"
+    web_public_url: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000"
+
+    # Database
+    database_url: str = (
+        "postgresql+asyncpg://insani:insani@localhost:5432/insani"
+    )
+
+    # Auth
+    jwt_secret: str = "dev-secret-change-in-production"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_seconds: int = 900
+    refresh_token_ttl_days: int = 30
+
+    # Secrets encryption (must not equal jwt_secret in production)
+    encryption_key: str = "dev-fernet-key-change-in-production"
+
+    # Jobs
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Object storage
+    s3_endpoint_url: str = ""
+    s3_bucket: str = "insani-documents-dev"
+    s3_region: str = "us-east-1"
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+
+    # AI
+    anthropic_api_key: str = ""
+    anthropic_model_fast: str = "claude-haiku-4-5"
+    anthropic_model_smart: str = "claude-sonnet-4-6"
+
+    # Discovery adapters
+    discovery_mock: bool = True
+    hrm_open_data_url: str = ""
+    tavily_api_key: str = ""
+    serper_api_key: str = ""
+
+    # Geocoding
+    geocode_provider: str = "mock"
+    mapbox_token: str = ""
+
+    # Email
+    email_provider: str = "mock"
+    postmark_api_key: str = ""
+    resend_api_key: str = ""
+    email_from: str = "insani@example.com"
+
+    # Agent budgets
+    max_agent_dollars_per_run: float = 2.0
+    max_agent_seconds_per_run: int = 120
+
+    # Approvals
+    approval_expiry_hours: int = 168
+
+    def cors_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    s = Settings()
+    s.is_prod = s.env == "production"
+    # Fail hard in production if defaults slipped through.
+    if s.is_prod:
+        if s.jwt_secret in {"dev-secret-change-in-production", ""}:
+            raise RuntimeError("JWT_SECRET must be set in production")
+        if s.encryption_key in {"dev-fernet-key-change-in-production", ""}:
+            raise RuntimeError("ENCRYPTION_KEY must be set in production")
+        if "*" in s.cors_list():
+            raise RuntimeError("CORS_ORIGINS must not be '*' in production")
+    return s
+
+
+settings = get_settings()

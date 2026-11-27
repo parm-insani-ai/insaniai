@@ -1,10 +1,34 @@
-node_modules/
-.env
-*.log
-.DS_Store
+# Python
 __pycache__/
 *.pyc
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Next
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local secrets / state
+.env
+.env.*
+!.env.example
+*.log
 *.db
 uploads/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.idea/
+.vscode/
+
+# Alembic generated noise (migrations themselves are committed)
+# apps/api/alembic/versions/*.pyc
