@@ -1,8 +1,8 @@
 """Insani API — FastAPI application entrypoint.
 
 Phase 1 shell: configuration, structured logging, CORS, security headers,
-a /health endpoint, and a stub for routers. Auth, agent routes, approval
-routes, and durable job wiring come in the next commit.
+a /health endpoint, and the v1 routers. Agent runs execute in a separate
+worker process (insani_api.workers.runner).
 """
 
 from __future__ import annotations
@@ -11,12 +11,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from insani_api.core.config import settings
 from insani_api.core.db import engine
 from insani_api.core.logging import configure_logging, logger
+from insani_api.routers import auth, entities, operations
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -59,6 +62,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
+
+app.state.limiter = auth.limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+app.include_router(auth.router)
+app.include_router(entities.router)
+app.include_router(operations.router)
 
 
 @app.get("/health")

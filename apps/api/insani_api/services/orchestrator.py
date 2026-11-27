@@ -1,0 +1,264 @@
+"""Agent orchestration and the durable job queue.
+
+The queue is the `agent_runs` table itself (ADR 007): a run is durable the
+moment it is committed as `queued`. Workers claim rows with
+`FOR UPDATE SKIP LOCKED`, so several workers can run safely and a crash
+never loses a job. Runs left `running` past their time budget are
+re-queued.
+
+Agents get a context holding only the tools they declare. Tools are
+closures over a database session and the services layer; agents never see
+the session or the ORM.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from insani_api.adapters.discovery import mock_businesses, mock_hrm
+from insani_api.agents.base import Agent, AgentBudget, AgentContext, BudgetExceeded
+from insani_api.agents.diagnostic import DiagnosticAgent
+from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
+from insani_api.core.config import settings
+from insani_api.core.logging import logger
+from insani_api.models import AgentRun, AgentRunStatus, AuditLog, Organization
+from insani_api.services import approval_service, ingest_service
+
+MAX_ATTEMPTS = 3
+
+AGENTS: dict[str, Agent] = {
+    a.name: a
+    for a in (DevelopmentDiscoveryAgent(), BusinessDiscoveryAgent(), DiagnosticAgent())
+}
+
+AGENT_DESCRIPTIONS = {
+    "discovery_dev": "Development Discovery (Agent 01) — mock HRM adapter",
+    "discovery_biz": "Business Discovery (Agent 02) — mock directory adapter",
+    "diagnostic": "Diagnostic — proposes an internal action to test approvals",
+}
+
+
+class LiveAdapterNotConfigured(RuntimeError):
+    pass
+
+
+def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
+    """Every tool an agent could be granted, bound to this run."""
+
+    async def fetch_developments(region: str = "hrm"):
+        if not settings.discovery_mock:
+            raise LiveAdapterNotConfigured(
+                "DISCOVERY_MOCK=false but no live development adapter exists yet"
+            )
+        return await mock_hrm.fetch_developments(region=region)
+
+    async def fetch_businesses(trade: str | None = None):
+        if not settings.discovery_mock:
+            raise LiveAdapterNotConfigured(
+                "DISCOVERY_MOCK=false but no live business adapter exists yet"
+            )
+        return await mock_businesses.fetch_businesses(trade=trade)
+
+    async def upsert_development(record) -> bool:
+        _, created = await ingest_service.upsert_development(
+            db, run.organization_id, record, agent_run_id=run.id
+        )
+        return created
+
+    async def upsert_company(record) -> bool:
+        _, created = await ingest_service.upsert_company(
+            db, run.organization_id, record, agent_run_id=run.id
+        )
+        return created
+
+    async def propose_action(
+        category: str,
+        proposed_action: dict,
+        supporting_evidence: dict,
+        affected_parties: list,
+        risk_flags: list,
+    ) -> uuid.UUID:
+        req = await approval_service.propose(
+            db,
+            approval_service.ProposeArgs(
+                organization_id=run.organization_id,
+                category=category,
+                proposed_action=proposed_action,
+                supporting_evidence=supporting_evidence,
+                affected_parties=affected_parties,
+                risk_flags=risk_flags,
+                target_type="agent_run",
+                target_id=run.id,
+            ),
+        )
+        return req.id
+
+    return {
+        "fetch_developments": fetch_developments,
+        "fetch_businesses": fetch_businesses,
+        "upsert_development": upsert_development,
+        "upsert_company": upsert_company,
+        "propose_action": propose_action,
+    }
+
+
+async def enqueue(
+    db: AsyncSession,
+    *,
+    organization_id: uuid.UUID,
+    agent: str,
+    inputs: dict,
+    idempotency_key: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
+) -> tuple[AgentRun, bool]:
+    """Queue a run. Returns (run, created). Same key returns the same run."""
+    if agent not in AGENTS:
+        raise KeyError(f"Unknown agent: {agent}")
+    validated = AGENTS[agent].input_schema.model_validate(inputs)  # fail fast
+    key = idempotency_key or uuid.uuid4().hex
+    existing = (
+        await db.execute(
+            select(AgentRun).where(
+                AgentRun.organization_id == organization_id,
+                AgentRun.idempotency_key == key,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing:
+        return existing, False
+    run = AgentRun(
+        organization_id=organization_id,
+        agent=agent,
+        status=AgentRunStatus.QUEUED.value,
+        idempotency_key=key,
+        inputs_json=validated.model_dump(mode="json"),
+    )
+    db.add(run)
+    await db.flush()
+    db.add(
+        AuditLog(
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            action="agent_run.queued",
+            entity_type="agent_run",
+            entity_id=run.id,
+            after_json={"agent": agent},
+        )
+    )
+    return run, True
+
+
+async def _claim_next(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID | None:
+    now = datetime.now(timezone.utc)
+    async with factory() as db:
+        # Recover runs whose worker died mid-flight.
+        stale_before = now - timedelta(seconds=settings.max_agent_seconds_per_run * 2)
+        stale = (
+            await db.execute(
+                select(AgentRun)
+                .where(
+                    AgentRun.status == AgentRunStatus.RUNNING.value,
+                    AgentRun.started_at < stale_before,
+                )
+                .with_for_update(skip_locked=True)
+            )
+        ).scalars().all()
+        for run in stale:
+            run.status = (
+                AgentRunStatus.QUEUED.value
+                if run.attempts < MAX_ATTEMPTS
+                else AgentRunStatus.FAILED.value
+            )
+            run.error_message = "Worker did not finish within the time budget"
+
+        run = (
+            await db.execute(
+                select(AgentRun)
+                .join(Organization, Organization.id == AgentRun.organization_id)
+                .where(
+                    AgentRun.status == AgentRunStatus.QUEUED.value,
+                    Organization.agents_paused.is_(False),
+                )
+                .order_by(AgentRun.created_at)
+                .limit(1)
+                .with_for_update(of=AgentRun, skip_locked=True)
+            )
+        ).scalar_one_or_none()
+        if run is None:
+            await db.commit()
+            return None
+        run.status = AgentRunStatus.RUNNING.value
+        run.attempts += 1
+        run.started_at = now
+        run.error_message = ""
+        await db.commit()
+        return run.id
+
+
+async def _execute(factory: async_sessionmaker[AsyncSession], run_id: uuid.UUID) -> None:
+    started = time.monotonic()
+    try:
+        async with factory() as db:
+            run = (await db.execute(select(AgentRun).where(AgentRun.id == run_id))).scalar_one()
+            agent = AGENTS[run.agent]
+            ctx = AgentContext(
+                agent_run_id=run.id,
+                agent_name=agent.name,
+                organization_id=run.organization_id,
+                budget=AgentBudget(
+                    max_dollars=settings.max_agent_dollars_per_run,
+                    max_seconds=settings.max_agent_seconds_per_run,
+                ),
+            )
+            all_tools = _build_tools(db, run)
+            for tool_name in agent.tools:  # grant only what the agent declares
+                ctx.register(tool_name, all_tools[tool_name])
+
+            inputs = agent.input_schema.model_validate(run.inputs_json)
+            output = await asyncio.wait_for(
+                agent(ctx, inputs), timeout=settings.max_agent_seconds_per_run
+            )
+            data = output.model_dump(mode="json")
+            run.outputs_json = data
+            run.status = (
+                AgentRunStatus.BLOCKED_AWAITING_APPROVAL.value
+                if data.get("awaiting_approval")
+                else AgentRunStatus.SUCCEEDED.value
+            )
+            run.dollar_cost = ctx.budget.used_dollars
+            run.wall_seconds = round(time.monotonic() - started, 2)
+            if run.status == AgentRunStatus.SUCCEEDED.value:
+                run.completed_at = datetime.now(timezone.utc)
+            await db.commit()
+    except Exception as exc:  # everything the agent wrote is rolled back
+        async with factory() as db:
+            run = (await db.execute(select(AgentRun).where(AgentRun.id == run_id))).scalar_one()
+            if isinstance(exc, BudgetExceeded):
+                run.status = AgentRunStatus.BUDGET_EXCEEDED.value
+            elif isinstance(exc, asyncio.TimeoutError):
+                run.status = AgentRunStatus.BUDGET_EXCEEDED.value
+                exc = RuntimeError("Time budget exceeded")
+            elif isinstance(exc, LiveAdapterNotConfigured) or run.attempts >= MAX_ATTEMPTS:
+                run.status = AgentRunStatus.FAILED.value
+            else:
+                run.status = AgentRunStatus.QUEUED.value  # retry
+            run.error_message = f"{type(exc).__name__}: {exc}"[:2000]
+            run.wall_seconds = round(time.monotonic() - started, 2)
+            if run.status != AgentRunStatus.QUEUED.value:
+                run.completed_at = datetime.now(timezone.utc)
+            await db.commit()
+        logger.warning("agent_run.error", run_id=str(run_id), error=str(exc))
+
+
+async def process_next(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID | None:
+    """Claim and execute one queued run. Returns its id, or None if idle."""
+    run_id = await _claim_next(factory)
+    if run_id is not None:
+        await _execute(factory, run_id)
+    return run_id

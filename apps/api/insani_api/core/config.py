@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     max_agent_dollars_per_run: float = 2.0
     max_agent_seconds_per_run: int = 120
 
+    # Safety switches
+    external_actions_enabled: bool = False  # outbound email etc. stay off until explicitly enabled
+    rate_limit_enabled: bool = True
+
     # Approvals
     approval_expiry_hours: int = 168
 

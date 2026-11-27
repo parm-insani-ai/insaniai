@@ -88,6 +88,8 @@ class Agent(ABC, Generic[InputT, OutputT]):
     name: str
     input_schema: type[BaseModel]
     output_schema: type[BaseModel]
+    # Names of the only tools this agent may call. Granted by the orchestrator.
+    tools: list[str] = []
 
     @abstractmethod
     async def run(self, ctx: AgentContext, inputs: InputT) -> OutputT: ...

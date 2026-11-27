@@ -30,6 +30,7 @@ class ProposeArgs:
     risk_flags: list[str]
     target_type: str = ""
     target_id: uuid.UUID | None = None
+    organization_id: uuid.UUID | None = None
 
 
 def _utcnow() -> datetime:
@@ -39,6 +40,7 @@ def _utcnow() -> datetime:
 async def propose(db: AsyncSession, args: ProposeArgs) -> ApprovalRequest:
     """Register a pending approval. Side effect executes only after approve()."""
     req = ApprovalRequest(
+        organization_id=args.organization_id,
         category=args.category,
         proposed_action_json=args.proposed_action,
         supporting_evidence_json=args.supporting_evidence,
@@ -50,8 +52,10 @@ async def propose(db: AsyncSession, args: ProposeArgs) -> ApprovalRequest:
         target_id=args.target_id,
     )
     db.add(req)
+    await db.flush()  # assigns req.id for the audit row
     db.add(
         AuditLog(
+            organization_id=args.organization_id,
             action="approval.proposed",
             entity_type="approval_request",
             entity_id=req.id,
@@ -76,6 +80,7 @@ async def approve(
     req.operator_note = note
     db.add(
         AuditLog(
+            organization_id=req.organization_id,
             actor_user_id=user_id,
             action="approval.approved",
             entity_type="approval_request",
@@ -101,6 +106,7 @@ async def reject(
     req.operator_note = note
     db.add(
         AuditLog(
+            organization_id=req.organization_id,
             actor_user_id=user_id,
             action="approval.rejected",
             entity_type="approval_request",
@@ -122,7 +128,7 @@ async def _get(db: AsyncSession, approval_id: uuid.UUID) -> ApprovalRequest:
 def _check_pending(req: ApprovalRequest) -> None:
     if req.status != ApprovalStatus.PENDING.value:
         raise ApprovalAlreadyResolved(f"Approval already {req.status}")
-    if req.expires_at and req.expires_at.replace(tzinfo=timezone.utc) < _utcnow():
+    if req.expires_at and req.expires_at < _utcnow():
         req.status = ApprovalStatus.EXPIRED.value
         raise ApprovalExpired("Approval window expired")
 

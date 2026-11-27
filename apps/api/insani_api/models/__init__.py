@@ -31,6 +31,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -166,6 +167,7 @@ class AgentRunStatus(str, enum.Enum):
     FAILED = "failed"
     BUDGET_EXCEEDED = "budget_exceeded"
     BLOCKED_AWAITING_APPROVAL = "blocked_awaiting_approval"
+    CANCELLED = "cancelled"
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -177,6 +179,8 @@ class Organization(Base):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    # Global emergency stop: when true the worker claims no runs for this org.
+    agents_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     users = relationship("User", back_populates="organization")
 
@@ -241,9 +245,15 @@ class Company(Base):
     __tablename__ = "companies"
     __table_args__ = (
         Index("ix_companies_status", "participation_status"),
-        Index("ix_companies_name_lower", func.lower("legal_name")),
+        Index("ix_companies_name_lower", text("lower(legal_name)")),
     )
 
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
     legal_name: Mapped[str] = mapped_column(String(500), nullable=False)
     operating_name: Mapped[str] = mapped_column(String(500), default="")
     business_type: Mapped[str] = mapped_column(String(100), default="")
@@ -361,6 +371,12 @@ class Development(Base):
         Index("ix_developments_municipality", "municipality"),
     )
 
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
     name: Mapped[str] = mapped_column(String(500), nullable=False)
     address: Mapped[str] = mapped_column(String(500), default="")
     municipality: Mapped[str] = mapped_column(String(100), default="HRM")
@@ -483,6 +499,12 @@ class Opportunity(Base):
         Index("ix_opportunities_stage", "stage"),
     )
 
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
     requirement_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("procurement_requirements.id", ondelete="CASCADE"),
@@ -744,16 +766,23 @@ class Evidence(Base):
 class AgentRun(Base):
     __tablename__ = "agent_runs"
     __table_args__ = (
-        UniqueConstraint("idempotency_key", name="uq_agent_idempotency"),
+        UniqueConstraint("organization_id", "idempotency_key", name="uq_agent_idempotency"),
         Index("ix_agent_runs_status", "status"),
     )
 
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
     agent: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default=AgentRunStatus.QUEUED.value)
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     inputs_json: Mapped[dict] = mapped_column(JSONB, default=dict)
     outputs_json: Mapped[dict] = mapped_column(JSONB, default=dict)
     error_message: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     token_cost: Mapped[int] = mapped_column(Integer, default=0)
     dollar_cost: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=0)
     wall_seconds: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=0)
@@ -767,6 +796,12 @@ class ApprovalRequest(Base):
         Index("ix_approval_status", "status"),
     )
 
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
     category: Mapped[str] = mapped_column(String(64), nullable=False)
     proposed_action_json: Mapped[dict] = mapped_column(JSONB, default=dict)
     supporting_evidence_json: Mapped[dict] = mapped_column(JSONB, default=dict)
@@ -794,6 +829,9 @@ class AuditLog(Base):
         Index("ix_audit_entity", "entity_type", "entity_id"),
     )
 
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=True
+    )
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

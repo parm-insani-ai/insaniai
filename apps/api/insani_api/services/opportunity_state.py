@@ -172,6 +172,7 @@ async def transition(
     opportunity.stage = to_stage
     db.add(
         AuditLog(
+            organization_id=opportunity.organization_id,
             actor_user_id=actor_user_id,
             action=f"opportunity.transition.{to_stage}",
             entity_type="opportunity",
