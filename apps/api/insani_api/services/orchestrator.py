@@ -21,7 +21,13 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from insani_api.adapters.discovery import hrm_permits, mock_businesses, mock_hrm
+from insani_api.adapters.discovery import (
+    hrm_permits,
+    hrm_planning,
+    mock_businesses,
+    mock_hrm,
+    ns_tenders,
+)
 from insani_api.agents.base import Agent, AgentBudget, AgentContext, BudgetExceeded
 from insani_api.agents.diagnostic import DiagnosticAgent
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
@@ -31,6 +37,7 @@ from insani_api.models import AgentRun, AgentRunStatus, AuditLog, Organization
 from insani_api.services import approval_service, ingest_service, resolution_service
 
 MAX_ATTEMPTS = 3
+SOURCE_PAUSE_SECONDS = 1.0
 
 AGENTS: dict[str, Agent] = {
     a.name: a
@@ -38,8 +45,8 @@ AGENTS: dict[str, Agent] = {
 }
 
 AGENT_DESCRIPTIONS = {
-    "discovery_dev": "Development Discovery (Agent 01) — Halifax building permits (live) or mock data",
-    "discovery_biz": "Business Discovery (Agent 02) — mock data only; no live source yet",
+    "discovery_dev": "Development Discovery (Agent 01) — Halifax permits, planning, subdivisions and land use approvals (live), or mock data",
+    "discovery_biz": "Business Discovery (Agent 02) — vendors awarded public construction tenders in Nova Scotia (live), or mock data",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -52,25 +59,53 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
     """Every tool an agent could be granted, bound to this run."""
 
     async def fetch_developments(
-        region: str = "hrm", source: str | None = None, min_value: int = 1_000_000
+        region: str = "hrm",
+        source: str | None = None,
+        min_value: int = 1_000_000,
+        min_new_lots: int = 5,
+        since_years: int = 5,
     ) -> dict:
         src = source or settings.development_source
+        halifax = {
+            "hrm_permits": lambda: hrm_permits.fetch_developments(min_value=min_value),
+            "hrm_planning": lambda: hrm_planning.fetch_planning(since_years=since_years),
+            "hrm_subdivisions": lambda: hrm_planning.fetch_subdivisions(
+                since_years=since_years, min_new_lots=min_new_lots
+            ),
+            "hrm_land_use": hrm_planning.fetch_land_use,
+        }
         if src == "mock":
             records = await mock_hrm.fetch_developments(region=region)
-        elif src == "hrm_permits":
-            records = await hrm_permits.fetch_developments(min_value=min_value)
+        elif src == "hrm_all":
+            records = []
+            for fetch in halifax.values():  # one at a time: the city rate-limits bursts
+                records += await fetch()
+                await asyncio.sleep(SOURCE_PAUSE_SECONDS)
+        elif src in halifax:
+            records = await halifax[src]()
         else:
             raise LiveAdapterNotConfigured(f"No development source named '{src}'")
         return {"source": src, "records": records}
 
-    async def fetch_businesses(trade: str | None = None, source: str | None = None) -> dict:
+    async def fetch_businesses(
+        trade: str | None = None, source: str | None = None, since_years: int = 5
+    ) -> dict:
         src = source or settings.business_source
-        if src != "mock":
-            # Never fall back to mock data when something else was asked for.
-            raise LiveAdapterNotConfigured(
-                f"No live business source named '{src}'. Import real companies from Companies."
-            )
-        return {"source": src, "records": await mock_businesses.fetch_businesses(trade=trade)}
+        await ingest_service.ensure_categories(db)  # trade list may have grown since setup
+        if src == "mock":
+            return {"source": src, "records": await mock_businesses.fetch_businesses(trade=trade)}
+        if src == "ns_tenders":
+            records, skipped = await ns_tenders.fetch_businesses(since_years=since_years)
+            if trade:
+                records = [r for r in records if trade in r["trades"]]
+            return {
+                "source": src,
+                "records": records,
+                "skipped": skipped,
+                "skipped_reason": "Vendor name may be a private individual or a placeholder",
+            }
+        # Never fall back to mock data when something else was asked for.
+        raise LiveAdapterNotConfigured(f"No business source named '{src}'")
 
     async def scan_duplicates() -> int:
         return await resolution_service.scan(db, run.organization_id)

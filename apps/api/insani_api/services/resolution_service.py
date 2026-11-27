@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from itertools import combinations
 
 from sqlalchemy import delete, or_, select, text, update
@@ -27,7 +28,20 @@ from insani_api.models import (
 )
 from insani_api.services.ingest_service import address_key
 
-COMPANY_NAME_SIMILARITY = 0.6
+# Stage 1 (database, trigram): cheap shortlist of roughly similar names.
+COMPANY_NAME_SHORTLIST = 0.45
+# Stage 2 (here): the *distinctive* part of the two names must nearly match.
+# Without this, every "X Construction" resembles every "Y Construction".
+COMPANY_NAME_SIMILARITY = 0.85
+_GENERIC_NAME_WORDS = frozenset(
+    """construction contracting contractors contractor builders building services service
+    enterprises group holdings holding electric electrical mechanical plumbing heating roofing
+    paving excavating excavation excavations landscaping landscape engineering consultants
+    consulting associates architects architecture solutions systems industries industrial supply
+    supplies equipment rentals trucking transport management developments property maintenance
+    restoration installations fabrication welding carpentry renovations painting flooring masonry
+    concrete asphalt steel glass fencing fence drilling and of sons son bros brothers""".split()
+)
 MAX_GROUP_FOR_ALL_PAIRS = 5
 MODELS = {"development": Development, "company": Company}
 # Link tables where the loser's row is simply dropped if the keeper already has it.
@@ -41,6 +55,15 @@ class MergeConflict(Exception):
 
 def _pair(a: uuid.UUID, b: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
     return (a, b) if str(a) < str(b) else (b, a)
+
+
+def name_similarity(key_a: str, key_b: str) -> float:
+    """How alike two company name keys are once generic trade words are set aside."""
+    a = " ".join(t for t in key_a.split() if t not in _GENERIC_NAME_WORDS)
+    b = " ".join(t for t in key_b.split() if t not in _GENERIC_NAME_WORDS)
+    if not a or not b:  # a name made only of generic words: compare it whole
+        a, b = key_a, key_b
+    return SequenceMatcher(None, a, b).ratio()
 
 
 def _pairs(ids: list[uuid.UUID]):
@@ -75,16 +98,18 @@ async def scan(db: AsyncSession, organization_id: uuid.UUID) -> int:
     # Companies: similar names (trigram), or a shared website or phone.
     rows = await db.execute(
         text(
-            "SELECT a.id, b.id, similarity(a.name_key, b.name_key) AS s "
+            "SELECT a.id, b.id, a.name_key, b.name_key "
             "FROM companies a JOIN companies b "
             "  ON a.organization_id = b.organization_id AND a.id < b.id AND a.name_key % b.name_key "
             "WHERE a.organization_id = :org AND a.name_key <> '' "
             "  AND similarity(a.name_key, b.name_key) >= :threshold"
         ),
-        {"org": organization_id, "threshold": COMPANY_NAME_SIMILARITY},
+        {"org": organization_id, "threshold": COMPANY_NAME_SHORTLIST},
     )
-    for a, b, s in rows:
-        found[("company", *_pair(a, b))] = (round(float(s), 3), "Similar name")
+    for a, b, key_a, key_b in rows:
+        score = name_similarity(key_a, key_b)
+        if score >= COMPANY_NAME_SIMILARITY:
+            found[("company", *_pair(a, b))] = (round(score, 3), "Similar name")
     companies = (
         await db.execute(
             select(Company.id, Company.website, Company.public_phone)

@@ -159,12 +159,66 @@ decisions get a new numbered section.
 - **Why permits are not auto-merged by address:** several permits at one
   address can be separate buildings or phases; that is a judgement call.
 
-## ADR 012 — Real companies by operator import, not scraping
+## ADR 012 — Companies: public tender winners plus operator import
+
+- **Date:** 2026-11-27 (revised the same day)
+- **Status:** Accepted
+- **Finding:** Nova Scotia does not publish its company registry as open
+  data (the provincial portal was searched; only co-operatives and a few
+  licence lists exist). Halifax publishes no business list. There is no
+  open "every contractor" dataset.
+- **Decision:** two routes for real companies.
+  1. `ns_tenders` — vendors awarded public *construction* tenders, from
+     the province's "Awarded Public Tenders" dataset. Licence read
+     2026-11-27: Open Government Licence – Nova Scotia v1.1, commercial
+     use permitted, attribution "Contains information licensed under the
+     Open Government Licence – Nova Scotia", personal information excluded.
+  2. Operator CSV import for lists the operator is entitled to use.
+- **Coverage limit, stated in the UI:** firms that only do private work
+  never appear in tender awards. This is a strong list of active public
+  contractors, not a census.
+- **Personal information:** award records include private individuals.
+  A vendor is ingested only if its name carries a business marker (Ltd,
+  Construction, Electric, …), is a single trade name, or follows "o/a".
+  Others are skipped and counted, never stored. The filter is
+  deliberately conservative and drops some real businesses.
+- **Trades are inferred**, from the company's name and the wording of
+  tenders it won, stored at the `inferred` tier as unverified
+  capabilities. Award counts and totals are `verified` (the province's
+  own records). The dataset does not say where a vendor is based.
+- **No directory is scraped.** Google Places (paid, storage-restricted)
+  and trade-association directories (terms vary) remain unexamined.
+- **Importing or discovering contacts nobody.** Outreach stays behind the
+  approval gate and the CASL review (Phase 4).
+
+## ADR 013 — Pre-permit pipeline from Halifax planning data
 
 - **Date:** 2026-11-27
-- **Status:** Accepted until a licensed source is found
-- **Decision:** no business directory is scraped. Operators import CSV
-  lists they are entitled to use. A list with a source URL is stored as
-  `reported` with evidence; without one it is `inferred` with none.
-- **Importing contacts nobody.** Outreach remains behind the approval
-  gate and the CASL review (Phase 4).
+- **Status:** Accepted
+- **Sources (same licence as ADR 010):** planning applications
+  (rezonings, development agreements, site plan approvals), subdivision
+  applications creating ≥ 5 new lots, and land use approvals for new
+  buildings other than houses and sheds. Cancelled, denied and withdrawn
+  files are skipped; planning and subdivision files older than five
+  years are skipped.
+- **Not stored:** free-text descriptions, the planner's name, and the
+  legal owner names on subdivision files (often individuals).
+- **One project, several records:** a site can have a planning file, a
+  land use approval and a building permit. They are kept as separate
+  records and offered for linking in Data review (same address or map
+  location), not merged automatically.
+- **Polite client:** the city rate-limits bursts ("Too many requests").
+  Requests are sequential with a pause between pages and sources, and
+  back off and retry twice before failing the run.
+
+## ADR 014 — Company name matching compares the distinctive part
+
+- **Date:** 2026-11-27
+- **Status:** Accepted (refines ADR 011)
+- **Problem:** plain trigram similarity flagged 480 pairs on real data,
+  mostly unrelated firms sharing a generic word ("X Construction" vs
+  "Y Construction").
+- **Decision:** trigram similarity only shortlists (≥ 0.45). A pair is
+  flagged when the names match ≥ 0.85 after generic trade words are set
+  aside. On the same data this flags about 200 pairs, which on sampling
+  are overwhelmingly spelling variants of one firm.

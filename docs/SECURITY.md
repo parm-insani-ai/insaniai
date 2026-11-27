@@ -16,8 +16,9 @@
 
 ## Outbound network (server side)
 
-The API and worker call exactly one external host:
-`services2.arcgis.com` (Halifax open data, read-only, no credentials).
+The API and worker call exactly two external hosts, both public open
+data, read-only, no credentials: `services2.arcgis.com` (Halifax) and
+`data.novascotia.ca` (Province of Nova Scotia).
 The operator's browser additionally loads map tiles from
 `tile.openstreetmap.org`. No other outbound calls exist yet.
 

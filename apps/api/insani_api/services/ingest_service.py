@@ -36,6 +36,9 @@ DEFAULT_CATEGORIES: list[tuple[str, str, str]] = [
         ("excavation", "Excavation"), ("roofing", "Roofing"), ("drywall", "Drywall"),
         ("structural_steel", "Structural steel"), ("fire_protection", "Fire protection"),
         ("glazing", "Glazing"), ("insulation", "Insulation"), ("landscaping", "Landscaping"),
+        ("paving", "Paving and roadwork"), ("demolition", "Demolition"), ("painting", "Painting"),
+        ("flooring", "Flooring"), ("masonry", "Masonry"),
+        ("general_contracting", "General contracting"),
     ]],
     *[("material", s, n) for s, n in [
         ("concrete", "Concrete"), ("steel", "Steel"), ("lumber", "Lumber"),
@@ -323,9 +326,14 @@ async def upsert_company(
             "legal_name": record.legal_name,
             "trades": ", ".join(record.trades),
             **{k: v for k, v in fields.items() if k != "country"},
+            **record.extra_facts,
         },
         confidence=record.confidence,
         sources=record.sources,
         agent_run_id=agent_run_id,
+        field_confidence={
+            **{k: record.extra_confidence for k in record.extra_facts},
+            **record.field_confidence,
+        },
     )
     return company, created

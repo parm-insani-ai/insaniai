@@ -111,6 +111,11 @@ class CompanyRecord(BaseModel):
     public_phone: Optional[str] = None
     confidence: ConfidenceTierLiteral = "inferred"
     sources: list[SourceRef] = Field(default_factory=list)
+    field_confidence: dict[str, ConfidenceTierLiteral] = Field(default_factory=dict)
+    # Sourced facts with no column of their own (e.g. public award counts).
+    # Stored as evidence rows at `extra_confidence`.
+    extra_facts: dict[str, Optional[str | int | float]] = Field(default_factory=dict)
+    extra_confidence: ConfidenceTierLiteral = "reported"
 
     @field_validator("sources")
     @classmethod

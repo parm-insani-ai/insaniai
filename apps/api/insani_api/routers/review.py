@@ -17,13 +17,20 @@ from insani_api.services import resolution_service
 router = APIRouter(prefix="/v1", tags=["Review"])
 
 
+_KINDS = {
+    "hrm-permit": "Building permit", "hrm-planning": "Planning application",
+    "hrm-subdivision": "Subdivision", "hrm-landuse": "Land use approval",
+}
+
+
 def _side(entity_type: str, row, evidence_count: int) -> DuplicateSide:
     if entity_type == "development":
         value = row.estimated_project_value_high
         detail = " · ".join(
             x for x in [
-                f"Permit {row.dedupe_key.removeprefix('hrm-permit:').upper()}"
-                if row.dedupe_key.startswith("hrm-permit:") else "",
+                f"{_KINDS.get(row.dedupe_key.split(':')[0], 'Record')} {row.dedupe_key.split(':', 1)[1].upper()}"
+                if row.dedupe_key.startswith("hrm-") else "",
+                row.planning_application_status,
                 row.address or "No address", row.building_permit_status,
                 f"${value:,.0f}" if value is not None else "",
             ] if x

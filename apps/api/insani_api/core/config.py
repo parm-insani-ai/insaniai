@@ -54,8 +54,8 @@ class Settings(BaseSettings):
 
     # Discovery adapters
     # Which adapter each discovery agent reads when a run does not name one.
-    development_source: str = "mock"  # mock | hrm_permits
-    business_source: str = "mock"  # mock (real companies arrive via operator import)
+    development_source: str = "hrm_all"  # mock | hrm_all | hrm_permits | hrm_planning | hrm_subdivisions | hrm_land_use
+    business_source: str = "ns_tenders"  # mock | ns_tenders
     # Hours between automatic discovery runs queued by the worker. 0 = off.
     discovery_interval_hours: int = 0
     hrm_open_data_url: str = ""

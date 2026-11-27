@@ -16,6 +16,9 @@ from urllib.parse import quote
 
 import httpx
 
+from insani_api.adapters.discovery import arcgis
+from insani_api.adapters.discovery.arcgis import SourceUnavailable  # noqa: F401  (re-exported)
+
 LAYER_URL = (
     "https://services2.arcgis.com/11XBiaBYA9Ep0yNJ/arcgis/rest/services/"
     "PPLC_Permits_Geolocated/FeatureServer/0"
@@ -24,10 +27,6 @@ PUBLISHER = "Halifax Regional Municipality — PPL&C Building Permits"
 LICENCE_NAME = "Open Government Licence – Halifax"
 LICENCE_URL = "https://data-hrm.hub.arcgis.com/pages/open-data-licence"
 ATTRIBUTION = "Contains information licenced under the Open Government Licence—Halifax."
-
-PAGE_SIZE = 500
-MAX_RECORDS = 5000
-TIMEOUT_SECONDS = 30.0
 
 # Permits that no longer represent a live project are not ingested.
 INACTIVE_STATUSES = (
@@ -48,11 +47,7 @@ _OUT_FIELDS = (
 _KEEP_UPPER = {"NS", "NW", "NE", "SW", "SE", "HRM"}
 
 
-class SourceUnavailable(RuntimeError):
-    """The source could not be read. The run fails; nothing is substituted."""
-
-
-def _title(text: str) -> str:
+def title_case(text: str) -> str:
     return " ".join(w if w in _KEEP_UPPER else w.capitalize() for w in text.split())
 
 
@@ -92,12 +87,12 @@ def to_record(feature: dict[str, Any]) -> dict[str, Any] | None:
     structure = (a.get("TYPE_OF_STRUCTURE") or "").strip()
     address = None
     if street:
-        address = _title(street) + (f", {_title(community)}" if community else "") + ", NS"
+        address = title_case(street) + (f", {title_case(community)}" if community else "") + ", NS"
     if structure.startswith("Mixed Use"):
         label = "Mixed Use"
     else:
         label = structure.split(" - ")[-1] if structure else (a.get("PERMIT_NAME") or "Building permit")
-    name = f"{_title(street)} — {label}" if street else f"Permit {permit} — {label}"
+    name = f"{title_case(street)} — {label}" if street else f"Permit {permit} — {label}"
     if not street and a.get("PID"):
         name += f" (PID {a['PID']})"
 
@@ -147,39 +142,5 @@ async def fetch_developments(
     min_value: int = 1_000_000, client: httpx.AsyncClient | None = None
 ) -> list[dict[str, Any]]:
     """Active new-build and addition permits worth at least `min_value` CAD."""
-    owns = client is None
-    client = client or httpx.AsyncClient(
-        timeout=TIMEOUT_SECONDS, headers={"User-Agent": "insani-api/0.2"}
-    )
-    records: list[dict[str, Any]] = []
-    try:
-        offset = 0
-        while offset < MAX_RECORDS:
-            try:
-                resp = await client.get(
-                    f"{LAYER_URL}/query",
-                    params={
-                        "where": _where(min_value),
-                        "outFields": _OUT_FIELDS,
-                        "orderByFields": "OBJECTID",
-                        "resultOffset": offset,
-                        "resultRecordCount": PAGE_SIZE,
-                        "outSR": 4326,
-                        "f": "json",
-                    },
-                )
-                resp.raise_for_status()
-                body = resp.json()
-            except (httpx.HTTPError, ValueError) as exc:
-                raise SourceUnavailable(f"Halifax open data request failed: {exc}") from exc
-            if "error" in body:  # ArcGIS reports errors with HTTP 200
-                raise SourceUnavailable(f"Halifax open data error: {body['error'].get('message')}")
-            features = body.get("features") or []
-            records.extend(r for r in map(to_record, features) if r)
-            if len(features) < PAGE_SIZE and not body.get("exceededTransferLimit"):
-                break
-            offset += len(features) or PAGE_SIZE
-    finally:
-        if owns:
-            await client.aclose()
-    return records
+    features = await arcgis.query_all(LAYER_URL, _where(min_value), _OUT_FIELDS, client=client)
+    return [r for r in map(to_record, features) if r]

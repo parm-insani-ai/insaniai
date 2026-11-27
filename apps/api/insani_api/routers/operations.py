@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from insani_api.adapters.discovery import hrm_permits
+from insani_api.adapters.discovery import hrm_permits, ns_tenders
 from insani_api.core.config import settings
 from insani_api.core.db import get_db
 from insani_api.core.security import (
@@ -28,8 +28,10 @@ from insani_api.models import (
     CompanyStatus,
     Development,
     DuplicateCandidate,
+    Evidence,
     Opportunity,
     Organization,
+    Source,
 )
 from insani_api.schemas.api import (
     AgentInfo,
@@ -48,6 +50,25 @@ router = APIRouter(prefix="/v1", tags=["Operations"])
 async def _count(db: AsyncSession, model, org_id, *where) -> int:
     stmt = select(func.count(model.id)).where(model.organization_id == org_id, *where)
     return (await db.execute(stmt)).scalar_one()
+
+
+async def _attributions(db: AsyncSession, org_id) -> list[dict[str, str]]:
+    """Licence lines owed for the open data this organization holds."""
+    out = []
+    if await _count(db, Development, org_id, Development.dedupe_key.like("hrm-%")):
+        out.append({"text": hrm_permits.ATTRIBUTION, "url": hrm_permits.LICENCE_URL})
+    from_ns = (
+        await db.execute(
+            select(Company.id)
+            .join(Evidence, (Evidence.entity_id == Company.id) & (Evidence.entity_type == "company"))
+            .join(Source, Source.id == Evidence.source_id)
+            .where(Company.organization_id == org_id, Source.url.like("https://data.novascotia.ca/%"))
+            .limit(1)
+        )
+    ).first()
+    if from_ns:
+        out.append({"text": ns_tenders.ATTRIBUTION, "url": ns_tenders.LICENCE_URL})
+    return out
 
 
 @router.get("/overview", response_model=OverviewOut)
@@ -76,11 +97,7 @@ async def overview(p: Principal = Depends(current_principal), db: AsyncSession =
         ),
         development_source=settings.development_source,
         business_source=settings.business_source,
-        attributions=(
-            [{"text": hrm_permits.ATTRIBUTION, "url": hrm_permits.LICENCE_URL}]
-            if await _count(db, Development, o, Development.dedupe_key.like("hrm-permit:%"))
-            else []
-        ),
+        attributions=await _attributions(db, o),
     )
 
 

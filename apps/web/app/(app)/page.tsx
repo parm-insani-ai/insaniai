@@ -52,8 +52,8 @@ export default function OverviewPage() {
       {o && o.developments === 0 && o.companies === 0 && (
         <div className="card mt-5 p-4 text-sm text-ink-soft">
           Nothing discovered yet. Open <Link href="/agents" className="text-brand underline">Agents</Link> and
-          run development discovery from Halifax building permits. Real companies are added by import on
-          the Companies page. The agent worker must be running for queued runs to start.
+          run development discovery (Halifax open data) and business discovery (Nova Scotia public tender
+          winners). The agent worker must be running for queued runs to start.
         </div>
       )}
 

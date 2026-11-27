@@ -57,7 +57,7 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 
 ## Phase 2 — Market discovery (complete for developments)
 
-### Verified by automated tests (40 tests total)
+### Verified by automated tests (50 tests total)
 
 - [x] Halifax permit adapter: field mapping, paging, filters, and that
       source errors fail the run instead of being swallowed (tested
@@ -76,11 +76,21 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [x] Scheduled discovery: one run per agent per interval, paused
       organizations skipped
 - [x] Development filters and ordering
+- [x] Planning, subdivision and land use mapping; owner names, planner
+      names and free text never leave the adapter
+- [x] Rate-limit handling: back off, retry, then fail the run
+- [x] Tender-award companies: spellings collapsed, award history as
+      `verified` evidence, trades as `inferred`, possible individuals
+      skipped and counted
+- [x] All four Halifax sources in one run; a source of the wrong kind
+      fails the run
+- [x] Company name matching ignores generic trade words
 
 ### Verified by running it
 
-- [x] Live discovery against Halifax Open Data through the worker:
-      431 active permits ≥ $1M ingested in about 4 seconds; second run
+- [x] Live discovery through the worker on a fresh database:
+      951 Halifax projects (431 permits, 231 planning, 145 subdivisions,
+      144 land use) in 13 s and 1,144 companies in 14 s; second runs
       created 0
 - [x] Both migrations on an empty database, down and up again, no drift
 - [x] Browser walkthrough on a fresh database with live data: discovery,
@@ -92,13 +102,21 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [!] Map background tiles (OpenStreetMap) could not load in the build
       sandbox; markers, sizing and click-through were verified, the
       street map behind them was not
-- [ ] No live business source (ADR 012). Business discovery is mock only.
+- [ ] Company coverage is public-tender winners only (ADR 012).
+      Private-work-only firms are missing; 152 vendor names were skipped
+      as possible individuals, some of which are real businesses.
+- [ ] Companies have no location, contact details or website: the award
+      data has none. Trades are guesses for 726 of 1,144 and absent for
+      the rest.
+- [ ] 326 possible duplicates wait in Data review on a fresh load (122
+      project links, 204 company spellings). There is no bulk action yet.
+- [ ] A site's planning file, land use approval and permit are separate
+      records until linked by hand
 - [ ] Declared permit values are not sanity-checked (one house is listed
       at $775M at source). A plausibility flag belongs in Data review.
 - [ ] Permits without a civic address (29 of 431) are named by permit
       number and parcel ID
-- [ ] Planning applications are not ingested, so projects appear only
-      once a building permit is applied for
+- [ ] Provincial and federal projects and open tenders are not ingested
 - [ ] Windows run instructions still only executed on Linux
 - [ ] No frontend unit tests; browser walkthroughs are not a committed
       suite
@@ -109,7 +127,6 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
       from type, size and permit stage (labelled inferred, never tenders)
 - [ ] Opportunity Origination and Matching agents with configurable weights
 - [ ] Opportunity command centre (Kanban + table) and detail page
-- [ ] Needs real companies to match against: import a list first
 
 Phases 4–8 are summarised in `docs/ROADMAP.md`.
 

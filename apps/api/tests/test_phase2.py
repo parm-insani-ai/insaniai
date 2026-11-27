@@ -6,7 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 
-from insani_api.adapters.discovery import hrm_permits
+from insani_api.adapters.discovery import arcgis, hrm_permits
 from insani_api.core.config import settings
 from insani_api.models import AuditLog, Evidence
 from insani_api.schemas.agent_io import DevelopmentRecord
@@ -69,7 +69,7 @@ def test_permit_mapping():
 
 
 async def test_permit_fetch_pages_and_filters(monkeypatch):
-    monkeypatch.setattr(hrm_permits, "PAGE_SIZE", 2)
+    monkeypatch.setattr(arcgis, "PAGE_SIZE", 2)
     calls = []
 
     def handler(request: httpx.Request) -> httpx.Response:

@@ -63,11 +63,14 @@ and what is not, and `docs/ROADMAP.md` for what comes next.
 
 **Phase 2 (Market discovery)** — complete for developments.
 
-- **Developments are real**: active Halifax building permits read live
-  from Halifax Open Data. Contains information licenced under the Open
-  Government Licence—Halifax.
-- **Companies are not discovered automatically yet.** Import your own
-  list (CSV) on the Companies page, or load fictional MOCK companies.
+- **Developments are real**: about 950 active Halifax projects (building
+  permits ≥ $1M, planning applications, subdivisions, land use
+  approvals) read live from Halifax Open Data. Contains information
+  licenced under the Open Government Licence—Halifax.
+- **Companies are real**: about 1,100 firms that won public construction
+  tenders in Nova Scotia in the last five years. Contains information
+  licensed under the Open Government Licence – Nova Scotia. Firms that
+  only do private work are not covered; import those as a CSV.
 - No LLM call or outbound email is wired up yet.
 
 ## Running locally
@@ -104,8 +107,8 @@ npm run dev
 
 Open http://localhost:3000. The first visit asks you to create the
 administrator account. Then open **Agents** and queue a development
-discovery run (source: Halifax building permits). The API machine needs
-internet access to `services2.arcgis.com` for that.
+discovery run and a business discovery run. The API machine needs
+internet access to `services2.arcgis.com` and `data.novascotia.ca`.
 
 After pulling new code, run `alembic upgrade head` again before starting
 the API.

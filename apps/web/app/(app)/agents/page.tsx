@@ -10,6 +10,7 @@ function summary(r: AgentRun) {
   const o = r.outputs_json;
   if ("created" in o)
     return `fetched ${o.fetched}, created ${o.created}, updated ${o.updated}, rejected ${o.rejected}` +
+      `${o.skipped ? `, skipped ${o.skipped} (${String(o.skipped_reason).toLowerCase()})` : ""}` +
       `${o.duplicates_flagged ? `, ${o.duplicates_flagged} possible duplicates` : ""} (source: ${String(o.data_source).replace(/_/g, " ")})`;
   if (o.awaiting_approval) return "Waiting for an operator decision in Approvals";
   return "";
@@ -20,7 +21,8 @@ export default function AgentsPage() {
   const runs = useApi<Page<AgentRun>>("/v1/agent-runs?limit=25", 3000);
   const overview = useApi<Overview>("/v1/overview", 3000);
   const [error, setError] = useState<string | null>(null);
-  const [source, setSource] = useState("hrm_permits");
+  const [source, setSource] = useState("hrm_all");
+  const [bizSource, setBizSource] = useState("ns_tenders");
   const [minValue, setMinValue] = useState("1000000");
 
   async function act(path: string, body: unknown = {}) {
@@ -62,16 +64,20 @@ export default function AgentsPage() {
                 <label className="block">
                   <span className="label">Source</span>
                   <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
-                    <option value="hrm_permits">Halifax building permits (live)</option>
+                    <option value="hrm_all">All Halifax sources (live)</option>
+                    <option value="hrm_permits">Building permits (live)</option>
+                    <option value="hrm_planning">Planning applications (live)</option>
+                    <option value="hrm_subdivisions">Subdivisions (live)</option>
+                    <option value="hrm_land_use">Land use approvals (live)</option>
                     <option value="mock">Mock data</option>
                   </select>
                 </label>
                 <label className="block">
-                  <span className="label">Min value ($)</span>
+                  <span className="label">Min permit value ($)</span>
                   <input
                     className="input"
                     inputMode="numeric"
-                    disabled={source !== "hrm_permits"}
+                    disabled={source !== "hrm_permits" && source !== "hrm_all"}
                     value={minValue}
                     onChange={(e) => setMinValue(e.target.value.replace(/[^0-9]/g, ""))}
                   />
@@ -79,10 +85,17 @@ export default function AgentsPage() {
               </div>
             )}
             {a.name === "discovery_biz" && (
-              <p className="mt-3 text-xs text-warn">
-                Mock data only. There is no live business source yet; add real companies with Import on the
-                Companies page.
-              </p>
+              <label className="mt-3 block">
+                <span className="label">Source</span>
+                <select className="input" value={bizSource} onChange={(e) => setBizSource(e.target.value)}>
+                  <option value="ns_tenders">NS public construction tender winners (live)</option>
+                  <option value="mock">Mock data</option>
+                </select>
+                <span className="mt-1 block text-xs text-ink-faint">
+                  Covers firms that won public construction work in the last 5 years. Firms that only do private
+                  work are not in it; add those with Import on the Companies page.
+                </span>
+              </label>
             )}
             <button
               className="btn mt-3"
@@ -93,7 +106,7 @@ export default function AgentsPage() {
                     a.name === "discovery_dev"
                       ? { source, min_value: Number(minValue) || 0 }
                       : a.name === "discovery_biz"
-                        ? { source: "mock" }
+                        ? { source: bizSource }
                         : {},
                 })
               }

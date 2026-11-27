@@ -105,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
         <main className="mx-auto max-w-6xl px-6 py-6">{children}</main>
         {!!o?.attributions.length && (
-          <footer className="mx-auto max-w-6xl px-6 pb-6 text-xs text-ink-faint">
+          <footer className="mx-auto flex max-w-6xl flex-col gap-1 px-6 pb-6 text-xs text-ink-faint">
             {o.attributions.map((a) => (
               <a key={a.url} href={a.url} target="_blank" rel="noreferrer" className="underline">
                 {a.text}

@@ -174,7 +174,7 @@ export default function CompaniesPage() {
       <ErrorNote message={error} />
       <div className="card overflow-x-auto">
         {loading && <Empty>Loading…</Empty>}
-        {data?.items.length === 0 && <Empty>No companies match. Import a list of real companies with the Import button.</Empty>}
+        {data?.items.length === 0 && <Empty>No companies match. Run business discovery from Agents, or import your own list.</Empty>}
         {!!data?.items.length && (
           <table className="w-full">
             <thead className="border-b border-line">

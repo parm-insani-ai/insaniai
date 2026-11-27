@@ -28,11 +28,12 @@ Eight phases. Each has an acceptance criteria list in `docs/TESTING.md`.
 - [x] Operator company import (CSV) with provenance
 - [x] Developments page (table, filters, map) and Companies page
 - [x] User management
-- [ ] Live business source. No openly licensed registry of Nova Scotia
-      contractors has been identified; scraping a directory needs its
-      terms checked first. Real companies arrive by import until then.
-- [ ] Planning applications (pre-permit pipeline) as a second
-      development source
+- [x] Pre-permit pipeline: planning applications, subdivisions and land
+      use approvals (ADR 013)
+- [x] Live business source: public construction tender winners (ADR 012)
+- [ ] Private-work-only contractors (no open source; import, or a paid
+      or permission-based source)
+- [ ] Provincial and federal projects, and open (not yet awarded) tenders
 - [ ] LLM extraction for unstructured sources (not needed for permits)
 
 Exit: agents ingest without duplicates; every fact has evidence.
