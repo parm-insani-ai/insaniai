@@ -1,132 +1,161 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { post, useApi } from "@/lib/api";
-import type { Category, Development, Opportunity, Page } from "@/lib/types";
-import { Badge, Drawer, Empty, ErrorNote, PageHeader, human, when } from "@/components/ui";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useApi } from "@/lib/api";
+import type { Category, Opportunity, Page, StageCount } from "@/lib/types";
+import { Badge, Empty, ErrorNote, PageHeader, Pager, human, money } from "@/components/ui";
 
-// Convenience only: the API enforces the real transition rules and prerequisites.
-const NEXT: Record<string, string[]> = {
-  discovered: ["researched"],
-  researched: ["matched"],
-  matched: ["pending_verification"],
-  pending_verification: ["buyer_contacted", "supplier_interest_confirmed"],
-  buyer_contacted: ["demand_verified"],
-  supplier_interest_confirmed: ["demand_verified"],
-  demand_verified: ["buyer_authorization_obtained"],
-  buyer_authorization_obtained: ["procurement_preparation"],
-  procurement_preparation: ["tender_issued"],
-  tender_issued: ["bids_received"],
-  bids_received: ["evaluation_completed"],
-  evaluation_completed: ["award_pending"],
-  award_pending: ["contract_awarded"],
-  contract_awarded: ["fee_earned"],
-  fee_earned: ["fee_invoiced"],
-  fee_invoiced: ["revenue_collected"],
-};
+const LIMIT = 50;
+const BOARD_STAGES = [
+  "discovered", "matched", "pending_verification", "buyer_contacted", "supplier_interest_confirmed",
+  "demand_verified", "buyer_authorization_obtained", "procurement_preparation",
+];
+const PER_COLUMN = 12;
 
-export default function OpportunitiesPage() {
-  const { data, error, loading, reload } = useApi<Page<Opportunity>>("/v1/opportunities?limit=200");
-  const [adding, setAdding] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const devs = useApi<Page<Development>>(adding ? "/v1/developments?limit=200" : null);
-  const cats = useApi<Category[]>(adding ? "/v1/categories?category_type=trade" : null);
+const range = (o: { estimated_value_low: string | null; estimated_value_high: string | null }) =>
+  o.estimated_value_low == null ? "Value not estimated" : `${money(o.estimated_value_low)} – ${money(o.estimated_value_high)}`;
 
-  async function move(id: string, to_stage: string) {
-    try {
-      await post(`/v1/opportunities/${id}/transition`, { to_stage });
-      setActionError(null);
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Transition refused");
-    }
-    await reload();
-  }
+function Column({ stage, count, filters }: { stage: string; count: number; filters: string }) {
+  const { data } = useApi<Page<Opportunity>>(
+    count ? `/v1/opportunities?stage=${stage}&limit=${PER_COLUMN}&order=value${filters}` : null,
+  );
+  return (
+    <div className="w-64 shrink-0">
+      <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-faint">
+        <span>{human(stage)}</span>
+        <span className="rounded-full bg-white px-2 py-0.5 tabular-nums text-ink-soft">{count}</span>
+      </div>
+      <div className="space-y-2">
+        {data?.items.map((o) => (
+          <Link key={o.id} href={`/opportunities/${o.id}`} className="card block p-3 text-sm hover:border-brand">
+            <div className="font-medium">{o.trade_name}</div>
+            <div className="text-xs text-ink-soft">{o.development_name}</div>
+            <div className="mt-1 text-xs tabular-nums text-ink-faint">{range(o)}</div>
+            {o.top_match_name && (
+              <div className="mt-1 truncate text-xs text-brand-dark">
+                Top: {o.top_match_name} ({Math.round(Number(o.top_match_score) * 100)})
+              </div>
+            )}
+          </Link>
+        ))}
+        {count > PER_COLUMN && <div className="px-1 text-xs text-ink-faint">+ {count - PER_COLUMN} more, by value. Use the table to see all.</div>}
+        {count === 0 && <div className="rounded-lg border border-dashed border-line p-3 text-xs text-ink-faint">None</div>}
+      </div>
+    </div>
+  );
+}
 
-  async function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    try {
-      await post("/v1/opportunities", Object.fromEntries(new FormData(e.currentTarget)));
-      setAdding(false);
-      setActionError(null);
-      await reload();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not save");
-    }
-  }
+function Opportunities() {
+  const development = useSearchParams().get("development") ?? "";
+  const [view, setView] = useState<"board" | "table">(development ? "table" : "board");
+  const [trade, setTrade] = useState("");
+  const [stage, setStage] = useState("");
+  const [q, setQ] = useState("");
+  const [offset, setOffset] = useState(0);
+  const cats = useApi<Category[]>("/v1/categories?category_type=trade");
+  const filters = `${trade ? `&trade=${trade}` : ""}${development ? `&development_id=${development}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  useEffect(() => setOffset(0), [filters, stage]);
+  const stages = useApi<StageCount[]>(`/v1/opportunity-stages?${trade ? `trade=${trade}` : ""}`);
+  const table = useApi<Page<Opportunity>>(
+    view === "table" ? `/v1/opportunities?limit=${LIMIT}&offset=${offset}${stage ? `&stage=${stage}` : ""}${filters}` : null,
+  );
+  const counts = Object.fromEntries((stages.data ?? []).map((s) => [s.stage, s.count]));
+  const total = (stages.data ?? []).reduce((n, s) => n + s.count, 0);
+  const other = (stages.data ?? []).filter((s) => !BOARD_STAGES.includes(s.stage) && s.count > 0);
 
   return (
     <>
       <PageHeader
         title="Opportunities"
-        sub="Inferred requirements until a buyer confirms them. Never presented externally as tenders."
+        sub="Inferred trade packages, not tenders. Nothing here has been confirmed by a buyer unless its stage says so."
       >
-        <button className="btn btn-primary" onClick={() => setAdding(true)}>New</button>
+        <input className="input w-44" placeholder="Search title" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input w-44" value={trade} onChange={(e) => setTrade(e.target.value)} aria-label="Trade">
+          <option value="">All trades</option>
+          {cats.data?.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
+        </select>
+        <div className="flex">
+          <button className={`btn rounded-r-none ${view === "board" ? "btn-primary" : ""}`} onClick={() => setView("board")}>Board</button>
+          <button className={`btn rounded-l-none border-l-0 ${view === "table" ? "btn-primary" : ""}`} onClick={() => setView("table")}>Table</button>
+        </div>
       </PageHeader>
-      <ErrorNote message={error ?? (adding ? null : actionError)} />
-      <div className="card overflow-x-auto">
-        {loading && <Empty>Loading…</Empty>}
-        {data?.items.length === 0 && (
-          <Empty>No opportunities yet. Automatic generation arrives with the matching agent (Phase 4).</Empty>
-        )}
-        {!!data?.items.length && (
-          <table className="w-full">
-            <thead className="border-b border-line">
-              <tr>
-                <th className="th">Title</th><th className="th">Stage</th><th className="th">Confidence</th>
-                <th className="th">Created</th><th className="th">Move to</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {data.items.map((o) => (
-                <tr key={o.id}>
-                  <td className="td font-medium">{o.title}</td>
-                  <td className="td"><Badge value={o.stage} tone="plain" /></td>
-                  <td className="td"><Badge value={o.confidence} /></td>
-                  <td className="td text-ink-soft">{when(o.created_at)}</td>
-                  <td className="td">
-                    <div className="flex flex-wrap gap-1">
-                      {(NEXT[o.stage] ?? []).map((s) => (
-                        <button key={s} className="btn" onClick={() => move(o.id, s)}>{human(s)}</button>
-                      ))}
-                      {NEXT[o.stage] && (
-                        <button className="btn btn-danger" onClick={() => move(o.id, "cancelled")}>Cancel</button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <ErrorNote message={stages.error ?? table.error} />
+      {development && (
+        <p className="mb-3 text-sm text-ink-soft">
+          Showing one development. <Link href="/opportunities" className="text-brand underline">Show all</Link>
+        </p>
+      )}
+      {stages.data && total === 0 && (
+        <div className="card p-4 text-sm text-ink-soft">
+          No opportunities yet. Open <Link href="/agents" className="text-brand underline">Agents</Link> and queue
+          “market intelligence”. It works out which trade packages each large project will need and ranks
+          companies for each.
+        </div>
+      )}
 
-      {adding && (
-        <Drawer title="New opportunity" onClose={() => setAdding(false)}>
-          <form onSubmit={add} className="space-y-4">
-            <ErrorNote message={actionError ?? devs.error ?? cats.error} />
-            <label className="block">
-              <span className="label">Development</span>
-              <select name="development_id" className="input" required>
-                {devs.data?.items.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
-            </label>
-            <label className="block">
-              <span className="label">Trade</span>
-              <select name="category_slug" className="input" required>
-                {cats.data?.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
-              </select>
-            </label>
-            <label className="block">
-              <span className="label">Title</span>
-              <input name="title" className="input" required maxLength={500} />
-            </label>
-            <button className="btn btn-primary" disabled={!devs.data?.items.length}>Create</button>
-            {devs.data?.items.length === 0 && (
-              <p className="text-xs text-ink-faint">Add or discover a development first.</p>
+      {view === "board" && total > 0 && (
+        <>
+          <div className="flex gap-3 overflow-x-auto pb-4">
+            {BOARD_STAGES.map((s) => <Column key={`${s}${filters}`} stage={s} count={counts[s] ?? 0} filters={filters} />)}
+          </div>
+          {other.length > 0 && (
+            <p className="text-xs text-ink-faint">
+              Other stages: {other.map((s) => `${human(s.stage)} (${s.count})`).join(", ")}. See the table.
+            </p>
+          )}
+        </>
+      )}
+
+      {view === "table" && (
+        <>
+          <select className="input mb-3 w-56" value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Stage">
+            <option value="">All stages</option>
+            {stages.data?.filter((s) => s.count > 0).map((s) => (
+              <option key={s.stage} value={s.stage}>{human(s.stage)} ({s.count})</option>
+            ))}
+          </select>
+          <div className="card overflow-x-auto">
+            {table.loading && <Empty>Loading…</Empty>}
+            {table.data?.items.length === 0 && <Empty>No opportunities match.</Empty>}
+            {!!table.data?.items.length && (
+              <table className="w-full">
+                <thead className="border-b border-line">
+                  <tr>
+                    <th className="th">Trade package</th><th className="th">Project</th>
+                    <th className="th text-right">Estimated package</th><th className="th">Stage</th><th className="th">Top-ranked company</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {table.data.items.map((o) => (
+                    <tr key={o.id} className="hover:bg-paper">
+                      <td className="td font-medium">
+                        <Link href={`/opportunities/${o.id}`} className="text-brand-dark underline">{o.trade_name}</Link>
+                      </td>
+                      <td className="td text-ink-soft">{o.development_name}</td>
+                      <td className="td whitespace-nowrap text-right tabular-nums">{range(o)}</td>
+                      <td className="td"><Badge value={o.stage} tone="plain" /></td>
+                      <td className="td text-ink-soft">
+                        {o.top_match_name ? `${o.top_match_name} (${Math.round(Number(o.top_match_score) * 100)})` : "No known company"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
-          </form>
-        </Drawer>
+            {table.data && <Pager offset={offset} limit={LIMIT} total={table.data.total} onChange={setOffset} />}
+          </div>
+        </>
       )}
     </>
+  );
+}
+
+export default function OpportunitiesPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-ink-faint">Loading…</div>}>
+      <Opportunities />
+    </Suspense>
   );
 }

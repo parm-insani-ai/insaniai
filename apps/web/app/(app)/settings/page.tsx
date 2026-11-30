@@ -1,11 +1,73 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { patch, post, useApi } from "@/lib/api";
-import type { Overview, User } from "@/lib/types";
+import { api, patch, post, useApi } from "@/lib/api";
+import type { Overview, User, Weights } from "@/lib/types";
 import { Badge, Empty, ErrorNote, Field, PageHeader, human } from "@/components/ui";
 
 const ROLES = ["admin", "operator", "business_dev", "procurement", "read_only"];
+
+function WeightsEditor({ canEdit }: { canEdit: boolean }) {
+  const { data, error, reload } = useApi<Weights>("/v1/settings/matching-weights");
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  if (!data) return <ErrorNote message={error} />;
+  const values = draft ?? Object.fromEntries(Object.entries(data.weights).map(([k, v]) => [k, String(v)]));
+  const total = Object.values(values).reduce((sum, v) => sum + (Number(v) || 0), 0);
+
+  async function save(weights: Record<string, number>) {
+    try {
+      await api("/v1/settings/matching-weights", { method: "PUT", body: JSON.stringify({ weights }) });
+      setDraft(null);
+      setSaveError(null);
+      setNote("Saved. Run “opportunity matching” on the Agents page to re-rank existing opportunities.");
+      await reload();
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "Could not save");
+    }
+  }
+
+  return (
+    <div className="card p-4">
+      <ErrorNote message={saveError} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+        {Object.keys(data.defaults).map((k) => (
+          <label key={k} className="block">
+            <span className="label">{data.labels[k]}</span>
+            <input
+              className="input"
+              inputMode="numeric"
+              disabled={!canEdit}
+              value={values[k]}
+              onChange={(e) => setDraft({ ...values, [k]: e.target.value.replace(/[^0-9]/g, "").slice(0, 3) })}
+            />
+            <span className="text-xs text-ink-faint">
+              {total ? Math.round(((Number(values[k]) || 0) / total) * 100) : 0}% · default {data.defaults[k]}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-ink-faint">
+        Each company gets 0–1 on every factor; the score is the weighted average. A factor we have no data for
+        counts as zero, and “evidence” on each match shows how much of the score rests on known facts.
+      </p>
+      {canEdit && (
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            className="btn btn-primary"
+            disabled={!draft}
+            onClick={() => save(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v) || 0])))}
+          >
+            Save weights
+          </button>
+          <button className="btn" onClick={() => save({})}>Reset to defaults</button>
+          {note && <span className="text-xs text-brand-dark">{note}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const me = useApi<User>("/v1/auth/me");
@@ -55,6 +117,9 @@ export default function SettingsPage() {
       <p className="mt-2 text-xs text-ink-faint">
         Defaults are set on the server (apps/api/.env). A discovery run can name its source on the Agents page.
       </p>
+
+      <h2 className="mb-2 mt-8 text-sm font-semibold">Match ranking weights</h2>
+      <WeightsEditor canEdit={isAdmin} />
 
       <h2 className="mb-2 mt-8 text-sm font-semibold">Users</h2>
       {!isAdmin && me.data && <div className="card"><Empty>Only an administrator can manage users.</Empty></div>}

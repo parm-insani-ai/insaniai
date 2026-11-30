@@ -38,13 +38,16 @@ Eight phases. Each has an acceptance criteria list in `docs/TESTING.md`.
 
 Exit: agents ingest without duplicates; every fact has evidence.
 
-## Phase 3 — Opportunity generation
+## Phase 3 — Opportunity generation (complete)
 
-- Market Intelligence Agent, Opportunity Origination Agent,
-  Opportunity Matching Agent
-- Configurable matching weights
-- Opportunity Command Center (Kanban + table)
-- Opportunity detail page
+- [x] Market Intelligence + Origination: trade packages inferred per
+      development, one opportunity each (ADR 016)
+- [x] Opportunity Matching with configurable weights
+- [x] Company research with Claude (ADR 015)
+- [x] Opportunity command centre (board + table) and detail page
+- [x] Market intelligence page: inferred demand against known supply
+- [ ] Timing windows for packages (no schedule data yet)
+- [ ] Linking a site's planning file and permit automatically
 
 Exit: discovered developments produce ranked matches with evidence.
 

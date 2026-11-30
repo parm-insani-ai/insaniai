@@ -78,8 +78,46 @@ export type Opportunity = {
   title: string;
   stage: string;
   confidence: string;
+  recommended_next_action: string;
   created_at: string;
+  development_id: string;
+  development_name: string;
+  trade_slug: string;
+  trade_name: string;
+  requirement_tier: string;
+  estimated_value_low: string | null;
+  estimated_value_high: string | null;
+  match_count: number;
+  top_match_name: string | null;
+  top_match_score: string | null;
 };
+
+export type Match = {
+  company_id: string;
+  company_name: string;
+  city: string;
+  research_status: string;
+  score: string;
+  evidence_completeness: string;
+  explanation: string;
+  features: Record<string, number | null>;
+  missing: string[];
+  risk_flags: string[];
+  recommended_next_action: string;
+};
+
+export type OpportunityDetail = Opportunity & {
+  requirement_description: string;
+  development_address: string;
+  development_status: string;
+  matches: Match[];
+  weights: Record<string, number>;
+  factor_labels: Record<string, string>;
+  allowed_next_stages: string[];
+};
+
+export type StageCount = { stage: string; count: number };
+export type Weights = { weights: Record<string, number>; defaults: Record<string, number>; labels: Record<string, string> };
 
 export type AgentInfo = {
   name: string;

@@ -13,6 +13,14 @@ function summary(r: AgentRun) {
       `${o.skipped ? `, skipped ${o.skipped} (${String(o.skipped_reason).toLowerCase()})` : ""}` +
       `${o.duplicates_flagged ? `, ${o.duplicates_flagged} possible duplicates` : ""} (source: ${String(o.data_source).replace(/_/g, " ")})`;
   if (o.awaiting_approval) return "Waiting for an operator decision in Approvals";
+  if ("opportunities_created" in o)
+    return `${o.developments} developments considered, ${o.opportunities_created} opportunities created` +
+      `${o.already_existed ? `, ${o.already_existed} already existed` : ""}` +
+      `${o.skipped_unknown_type ? `, ${o.skipped_unknown_type} skipped (type unknown)` : ""}; ` +
+      `${o.skipped_implausible_value ? `${o.skipped_implausible_value} skipped because the declared value looks like a typo; ` : ""}` +
+      `${o.matched} ranked, ${o.without_candidates} with no known company. All inferred, none is a tender.`;
+  if ("matches_stored" in o)
+    return `${o.matched} of ${o.opportunities} opportunities ranked, ${o.without_candidates} with no known company`;
   if ("researched" in o)
     return `researched ${o.researched} of ${o.selected}, no confident match ${o.no_match}, errors ${o.errors}; ` +
       `${o.facts_stored} facts stored, ${o.facts_dropped} rejected by checks; about $${Number(o.estimated_dollars).toFixed(2)}` +
@@ -29,6 +37,7 @@ export default function AgentsPage() {
   const [source, setSource] = useState("hrm_all");
   const [bizSource, setBizSource] = useState("ns_tenders");
   const [batch, setBatch] = useState("10");
+  const [oppMinValue, setOppMinValue] = useState("10000000");
   const [minValue, setMinValue] = useState("1000000");
 
   async function act(path: string, body: unknown = {}) {
@@ -103,6 +112,20 @@ export default function AgentsPage() {
                 </span>
               </label>
             )}
+            {a.name === "market_intelligence" && (
+              <label className="mt-3 block">
+                <span className="label">Projects worth at least ($)</span>
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={oppMinValue}
+                  onChange={(e) => setOppMinValue(e.target.value.replace(/[^0-9]/g, ""))}
+                />
+                <span className="mt-1 block text-xs text-ink-faint">
+                  Projects of 50+ units are included too. Each one becomes about 17 trade opportunities.
+                </span>
+              </label>
+            )}
             {a.name === "research_companies" && (
               <div className="mt-3">
                 <label className="block">
@@ -136,7 +159,9 @@ export default function AgentsPage() {
                       ? { source, min_value: Number(minValue) || 0 }
                       : a.name === "discovery_biz"
                         ? { source: bizSource }
-                        : a.name === "research_companies"
+                        : a.name === "market_intelligence"
+                          ? { min_value: Number(oppMinValue) || 0 }
+                          : a.name === "research_companies"
                           ? { limit: Math.min(100, Math.max(1, Number(batch) || 10)) }
                           : {},
                 })

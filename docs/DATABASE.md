@@ -167,6 +167,15 @@ executions; `(organization_id, idempotency_key)` is unique.
 Requires the `pg_trgm` extension (created by the migration; it is a
 trusted extension, so the database owner can create it).
 
+## Research and matching columns
+
+- `companies.researched_at`, `research_status` (researched | no_match |
+  error | empty), `research_note`.
+- `organizations.matching_weights` — operator overrides of the ranking
+  weights; `{}` means defaults.
+- `opportunity_matches.features_json` — the six factor values behind a
+  score (null = unknown), shown in the explanation.
+
 ## Not yet used: PostGIS and pgvector
 
 The schema stores latitude/longitude as plain numerics and has no vector

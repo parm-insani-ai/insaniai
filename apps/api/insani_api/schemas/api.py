@@ -244,6 +244,74 @@ class OpportunityOut(ORM):
     updated_at: datetime
 
 
+class OpportunityRow(OpportunityOut):
+    development_id: uuid.UUID
+    development_name: str
+    trade_slug: str
+    trade_name: str
+    requirement_tier: str
+    estimated_value_low: Optional[Decimal] = None
+    estimated_value_high: Optional[Decimal] = None
+    match_count: int = 0
+    top_match_name: Optional[str] = None
+    top_match_score: Optional[Decimal] = None
+
+
+class MatchOut(BaseModel):
+    company_id: uuid.UUID
+    company_name: str
+    city: str
+    research_status: str
+    score: Decimal
+    evidence_completeness: Decimal
+    explanation: str
+    features: dict[str, Optional[float]]
+    missing: list[str]
+    risk_flags: list[str]
+    recommended_next_action: str
+
+
+class OpportunityDetail(OpportunityRow):
+    requirement_description: str
+    development_address: str
+    development_status: str
+    matches: list[MatchOut]
+    # The weights and factor labels the scores were computed with.
+    weights: dict[str, float]
+    factor_labels: dict[str, str]
+    allowed_next_stages: list[str]
+
+
+class TradeMarket(BaseModel):
+    trade_slug: str
+    trade_name: str
+    opportunities: int
+    estimated_value_low: Decimal
+    estimated_value_high: Decimal
+    companies: int
+    companies_researched: int
+
+
+class StageCount(BaseModel):
+    stage: str
+    count: int
+
+
+class WeightsOut(BaseModel):
+    weights: dict[str, float]
+    defaults: dict[str, float]
+    labels: dict[str, str]
+
+
+class WeightsUpdate(BaseModel):
+    weights: dict[str, float] = Field(max_length=12)
+
+
+class MergeExactResult(BaseModel):
+    merged: int
+    skipped: int
+
+
 class OpportunityCreate(BaseModel):
     development_id: uuid.UUID
     category_type: Literal["trade", "material", "equipment"] = "trade"

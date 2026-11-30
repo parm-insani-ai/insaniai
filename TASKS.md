@@ -121,7 +121,7 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [ ] No frontend unit tests; browser walkthroughs are not a committed
       suite
 
-## Company research (built, not yet proven live)
+## Company research (built; first live run done by the operator)
 
 ### Verified by automated tests (59 tests total), with the model call scripted
 
@@ -139,25 +139,60 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 
 ### Not verified
 
-- [!] **Never run against the real Anthropic API.** No key was available
-      where this was built. The first live run may reveal a request the
-      API rejects, and will give the first real cost per company.
-- [ ] Cost per company is an estimate. Researching every company on the
-      default model could cost a few hundred dollars; measure on a small
-      batch first.
+- [x] First live run (operator's machine, 2026-11-30): 3 companies,
+      34 facts stored, 0 rejected, about $0.42 per company on
+      claude-opus-5-5. All ~1,100 would cost roughly $480.
 - [ ] How often the model finds the right company, and how often its
       facts are right, is unmeasured. Spot-check the first batch by hand.
 - [ ] The Anthropic organization must have web search enabled in the
       Console, or lookups will fail.
 
-## Phase 3 — Opportunity generation (next)
+## Phase 3 — Opportunity generation (complete)
 
-- [ ] Market Intelligence Agent: infer trade packages per development
-      from type, size and permit stage (labelled inferred, never tenders)
-- [ ] Opportunity Origination and Matching agents with configurable weights
-- [ ] Opportunity command centre (Kanban + table) and detail page
+### Verified by automated tests (65 tests total)
 
-Phases 4–8 are summarised in `docs/ROADMAP.md`.
+- [x] Package rules per building kind; no general-contracting package
+      once a permit is issued; unknown type and implausible value skipped
+- [x] Generation is idempotent; package value maths; every requirement
+      is labelled inferred and "do not use in external communication"
+- [x] Scoring: unknown factors add nothing; evidence completeness is
+      reported separately; changing weights re-ranks (pure and via API)
+- [x] Do-not-contact companies are never offered; trades with no known
+      company stay unranked
+- [x] Stages cannot be skipped after matching; tenant and role checks
+- [x] Bulk merge only touches 100% company name matches
+- [x] Demand-versus-supply figures per trade
+
+### Verified by running it on the full real dataset
+
+- [x] 206 projects produced 3,282 opportunities and 31,344 ranked
+      matches in 27 seconds
+- [x] Browser walkthrough: board, trade filter, table, detail page with
+      factor breakdown, stage move, re-rank, weights save and reset,
+      bulk merge (56 company pairs merged), market intelligence page
+
+### Not verified / known gaps
+
+- [ ] Whether the rankings are *good* is unjudged. They are explainable
+      and follow the weights; nobody with trade knowledge has reviewed them.
+- [ ] Almost all companies have only an inferred trade and no known
+      location, so most scores sit in a narrow band (about 40–55) and
+      "location" mostly reflects whether a Halifax body awarded them work
+- [ ] Package shares are round rules of thumb, not sourced figures
+- [ ] 3,282 opportunities is a lot to work through; there is no
+      prioritisation beyond sorting by estimated value
+- [ ] A site with a planning file and a permit yields its packages twice
+- [ ] Opportunities are not regenerated or closed when a project's
+      status changes
+
+## Phase 4 — Commercial activation (next)
+
+- [ ] Contacts and consent records; CASL review before any real sending
+- [ ] Business Development agent drafting outreach, every message
+      behind the approval gate
+- [ ] Email adapter (still disabled by default) and inbound reply handling
+
+Phases 5–8 are summarised in `docs/ROADMAP.md`.
 
 ## Legacy retirement
 

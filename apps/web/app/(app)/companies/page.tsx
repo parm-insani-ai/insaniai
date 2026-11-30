@@ -188,6 +188,10 @@ export default function CompaniesPage() {
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("open");
+    if (wanted) setOpen(wanted);
+  }, []);
   const [research, setResearch] = useState("");
   useEffect(() => setOffset(0), [q, research]);
   const { data, error, loading, reload } = useApi<Page<Company>>(

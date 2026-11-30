@@ -12,7 +12,7 @@ export const NAV: { href: string; label: string; phase?: number }[] = [
   { href: "/developments", label: "Developments" },
   { href: "/companies", label: "Companies" },
   { href: "/review", label: "Data review" },
-  { href: "/market-intelligence", label: "Market intelligence", phase: 3 },
+  { href: "/market-intelligence", label: "Market intelligence" },
   { href: "/opportunities", label: "Opportunities" },
   { href: "/subcontracting", label: "Subcontracting", phase: 4 },
   { href: "/materials", label: "Materials", phase: 6 },

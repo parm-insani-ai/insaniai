@@ -1,0 +1,142 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+import { post, useApi } from "@/lib/api";
+import type { Match, OpportunityDetail } from "@/lib/types";
+import { Badge, Empty, ErrorNote, Field, human, money } from "@/components/ui";
+
+const pct = (v: string | number | null) => (v == null ? "—" : `${Math.round(Number(v) * 100)}`);
+
+function Bar({ value }: { value: number | null }) {
+  return (
+    <div className="h-1.5 w-full rounded bg-paper" title={value == null ? "Unknown" : `${Math.round(value * 100)} of 100`}>
+      {value != null && <div className="h-1.5 rounded bg-brand" style={{ width: `${Math.round(value * 100)}%` }} />}
+    </div>
+  );
+}
+
+function MatchCard({ m, rank, d }: { m: Match; rank: number; d: OpportunityDetail }) {
+  const [open, setOpen] = useState(rank === 1);
+  return (
+    <div className="card p-4">
+      <button className="flex w-full flex-wrap items-center justify-between gap-3 text-left" onClick={() => setOpen(!open)}>
+        <div>
+          <span className="mr-2 text-sm tabular-nums text-ink-faint">{rank}.</span>
+          <span className="font-semibold">{m.company_name}</span>
+          <span className="ml-2 text-sm text-ink-soft">{m.city || "Location unknown"}</span>
+        </div>
+        <div className="flex items-center gap-4 text-sm">
+          <span>Match <strong className="tabular-nums">{pct(m.score)}</strong></span>
+          <span className={Number(m.evidence_completeness) < 0.5 ? "text-warn" : "text-ink-soft"}>
+            Evidence <strong className="tabular-nums">{pct(m.evidence_completeness)}%</strong>
+          </span>
+        </div>
+      </button>
+      {open && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="text-sm text-ink-soft">{m.explanation}</p>
+          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-3">
+            {Object.keys(d.factor_labels).map((k) => (
+              <div key={k}>
+                <div className="flex justify-between text-xs text-ink-faint">
+                  <span>{d.factor_labels[k]} · weight {d.weights[k]}</span>
+                  <span>{m.features[k] == null ? "unknown" : pct(m.features[k])}</span>
+                </div>
+                <Bar value={m.features[k] ?? null} />
+              </div>
+            ))}
+          </div>
+          {m.missing.length > 0 && (
+            <p className="mt-3 text-xs text-warn">Not known: {m.missing.join(" · ")}</p>
+          )}
+          <div className="mt-3 flex items-center gap-3 text-xs">
+            <Link href={`/companies?open=${m.company_id}`} className="text-brand underline">Open company</Link>
+            {m.research_status ? <Badge value={m.research_status} /> : <span className="text-ink-faint">Not researched on the web yet</span>}
+            {m.recommended_next_action && <span className="text-ink-soft">{m.recommended_next_action}</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function OpportunityPage() {
+  const { id } = useParams<{ id: string }>();
+  const { data: d, error, reload } = useApi<OpportunityDetail>(`/v1/opportunities/${id}/detail`);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function act(path: string, body?: unknown, message?: string) {
+    try {
+      await post(path, body);
+      setActionError(null);
+      setNote(message ?? null);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Request failed");
+    }
+    await reload();
+  }
+
+  if (!d) return error ? <ErrorNote message={error} /> : <div className="text-sm text-ink-faint">Loading…</div>;
+  const forward = d.allowed_next_stages.filter((s) => !["on_hold", "disqualified", "lost", "cancelled", "expired"].includes(s));
+  return (
+    <>
+      <Link href="/opportunities" className="text-sm text-brand underline">← Opportunities</Link>
+      <div className="mb-4 mt-2 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">{d.trade_name}</h1>
+          <p className="text-sm text-ink-soft">
+            {d.development_name} · {d.development_address || "Address unknown"} · project {human(d.development_status)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge value={d.stage} tone="plain" />
+          {forward.map((s) => (
+            <button key={s} className="btn" onClick={() => act(`/v1/opportunities/${d.id}/transition`, { to_stage: s })}>
+              Move to {human(s)}
+            </button>
+          ))}
+          {d.allowed_next_stages.includes("cancelled") && (
+            <button className="btn btn-danger" onClick={() => act(`/v1/opportunities/${d.id}/transition`, { to_stage: "cancelled" })}>Cancel</button>
+          )}
+        </div>
+      </div>
+      <ErrorNote message={actionError} />
+      {note && <div role="status" className="mb-4 rounded-md bg-brand-tint px-3 py-2 text-sm text-brand-dark">{note}</div>}
+
+      <div className="rounded-lg border border-warn/30 bg-warn-tint p-4 text-sm text-warn">
+        <strong>Inferred requirement, not a tender.</strong> {d.requirement_description}
+      </div>
+      <div className="card mt-3 grid grid-cols-2 gap-4 p-4 md:grid-cols-4">
+        <Field label="Estimated package">
+          {d.estimated_value_low == null ? "Not estimated" : `${money(d.estimated_value_low)} – ${money(d.estimated_value_high)}`}
+        </Field>
+        <Field label="Basis"><Badge value={d.requirement_tier} /></Field>
+        <Field label="Project"><Link className="text-brand underline" href={`/opportunities?development=${d.development_id}`}>All its packages</Link></Field>
+        <Field label="Next step">{d.recommended_next_action || "—"}</Field>
+      </div>
+
+      <div className="mb-2 mt-8 flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Ranked companies ({d.matches.length})</h2>
+        <button
+          className="btn"
+          onClick={() => act(`/v1/opportunities/${d.id}/match`, undefined, "Re-ranking queued. Refresh in a few seconds.")}
+        >
+          Re-rank
+        </button>
+      </div>
+      <div className="space-y-2">
+        {d.matches.length === 0 && (
+          <div className="card"><Empty>No company with this trade is known yet. Research or import companies, then re-rank.</Empty></div>
+        )}
+        {d.matches.map((m, i) => <MatchCard key={m.company_id} m={m} rank={i + 1} d={d} />)}
+      </div>
+      <p className="mt-3 text-xs text-ink-faint">
+        “Match” is the weighted score out of 100. “Evidence” is how much of that score rests on facts we hold;
+        unknown factors count as zero. Weights are set in Settings. Ranking contacts nobody.
+      </p>
+    </>
+  );
+}

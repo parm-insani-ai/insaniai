@@ -19,6 +19,7 @@ export default function DevelopmentsPage() {
   const [open, setOpen] = useState<Development | null>(null);
   const [adding, setAdding] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [generated, setGenerated] = useState<string | null>(null);
 
   const filters = `q=${encodeURIComponent(q)}&order=${order}${minValue ? `&min_value=${Number(minValue) || 0}` : ""}`;
   useEffect(() => setOffset(0), [filters]);
@@ -151,6 +152,23 @@ export default function DevelopmentsPage() {
             <Field label="Planning">{open.planning_application_status ? human(open.planning_application_status) : "Unknown"}</Field>
             <Field label="Building permit">{open.building_permit_status || "Unknown"}</Field>
             <Field label="Last verified">{when(open.last_verified_at)}</Field>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-line p-3 text-sm">
+            <a className="btn" href={`/opportunities?development=${open.id}`}>View its opportunities</a>
+            <button
+              className="btn"
+              disabled={generated === open.id}
+              onClick={async () => {
+                try {
+                  await post(`/v1/developments/${open.id}/opportunities`);
+                  setGenerated(open.id);
+                } catch (e) {
+                  setFormError(e instanceof Error ? e.message : "Could not queue");
+                }
+              }}
+            >
+              {generated === open.id ? "Queued — see Agents" : "Work out trade opportunities"}
+            </button>
           </div>
           <EvidenceList entityType="development" entityId={open.id} />
         </Drawer>

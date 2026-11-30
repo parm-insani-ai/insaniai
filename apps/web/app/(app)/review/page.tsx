@@ -56,13 +56,33 @@ function Pair({ d, onDone }: { d: Duplicate; onDone: () => void }) {
 
 export default function ReviewPage() {
   const { data, error, loading, reload } = useApi<Page<Duplicate>>("/v1/duplicates?limit=50");
+  const [bulk, setBulk] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  async function mergeExact() {
+    setBulk("Working…");
+    try {
+      const r = await post<{ merged: number; skipped: number }>("/v1/duplicates/merge-exact");
+      setBulk(`Merged ${r.merged} pair(s)${r.skipped ? `, ${r.skipped} could not be merged automatically` : ""}.`);
+      setBulkError(null);
+    } catch (e) {
+      setBulk(null);
+      setBulkError(e instanceof Error ? e.message : "Request failed");
+    }
+    await reload();
+  }
   return (
     <>
       <PageHeader
         title="Data review"
         sub="Records that may describe the same thing. Nothing is merged without your decision."
-      />
-      <ErrorNote message={error} />
+      >
+        <button className="btn" onClick={mergeExact} title="Company pairs whose names differ only by words like Construction, Contracting or Ltd">
+          Merge all 100% company name matches
+        </button>
+      </PageHeader>
+      <ErrorNote message={error ?? bulkError} />
+      {bulk && <div role="status" className="mb-4 rounded-md bg-brand-tint px-3 py-2 text-sm text-brand-dark">{bulk}</div>}
       <div className="space-y-3">
         {loading && <div className="card"><Empty>Loading…</Empty></div>}
         {data?.items.length === 0 && (

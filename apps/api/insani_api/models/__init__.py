@@ -181,6 +181,8 @@ class Organization(Base):
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     # Global emergency stop: when true the worker claims no runs for this org.
     agents_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    # Operator overrides for match scoring weights; {} = defaults (services/matching_service.py).
+    matching_weights: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
     users = relationship("User", back_populates="organization")
 
@@ -561,6 +563,8 @@ class OpportunityMatch(Base):
     score: Mapped[float] = mapped_column(Numeric(6, 3), nullable=False)
     evidence_completeness: Mapped[float] = mapped_column(Numeric(6, 3), default=0)
     explanation: Mapped[str] = mapped_column(Text, default="")
+    # Per-factor values behind the score (null = unknown), for the explanation UI.
+    features_json: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
     missing_qualifications_json: Mapped[list] = mapped_column(JSONB, default=list)
     risk_flags_json: Mapped[list] = mapped_column(JSONB, default=list)
     recommended_next_action: Mapped[str] = mapped_column(Text, default="")

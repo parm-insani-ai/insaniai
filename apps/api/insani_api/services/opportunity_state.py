@@ -119,6 +119,11 @@ def _can_transition(frm: str, to: str) -> bool:
     return to in _ALLOWED.get(frm, set())
 
 
+def next_stages(stage: str) -> set[str]:
+    """Stages an opportunity in `stage` may move to (prerequisites are checked on the move)."""
+    return {s.value for s in OpportunityStage if s.value != stage and _can_transition(stage, s.value)}
+
+
 async def transition(
     db: AsyncSession,
     opportunity: Opportunity,

@@ -32,6 +32,7 @@ from insani_api.agents.base import Agent, AgentBudget, AgentContext, BudgetExcee
 from insani_api.agents.diagnostic import DiagnosticAgent
 from insani_api.adapters.llm import company_research
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
+from insani_api.agents.opportunities import MarketIntelligenceAgent, OpportunityMatchingAgent
 from insani_api.agents.research import CompanyResearchAgent
 from insani_api.core.config import settings
 from insani_api.core.logging import logger
@@ -47,6 +48,8 @@ from insani_api.models import (
 from insani_api.services import (
     approval_service,
     ingest_service,
+    intelligence_service,
+    matching_service,
     research_service,
     resolution_service,
 )
@@ -60,6 +63,8 @@ AGENTS: dict[str, Agent] = {
         DevelopmentDiscoveryAgent(),
         BusinessDiscoveryAgent(),
         CompanyResearchAgent(),
+        MarketIntelligenceAgent(),
+        OpportunityMatchingAgent(),
         DiagnosticAgent(),
     )
 }
@@ -68,6 +73,8 @@ AGENT_DESCRIPTIONS = {
     "discovery_dev": "Development Discovery (Agent 01) — Halifax permits, planning, subdivisions and land use approvals (live), or mock data",
     "discovery_biz": "Business Discovery (Agent 02) — vendors awarded public construction tenders in Nova Scotia (live), or mock data",
     "research_companies": "Company Research — looks each company up on the web with Claude and stores only facts that carry a source page",
+    "market_intelligence": "Market Intelligence (Agents 03 and 05) — infers the trade packages each large development will need and opens an opportunity for each. Inferences, never tenders",
+    "opportunity_matching": "Opportunity Matching (Agent 04) — ranks companies for each open opportunity using the weights in Settings",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -203,6 +210,20 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         await db.commit()
         return stats
 
+    async def generate_opportunities(
+        min_value: int = 10_000_000, min_units: int = 50, development_ids: list[str] | None = None
+    ) -> dict:
+        await ingest_service.ensure_categories(db)
+        return await intelligence_service.generate(
+            db, run.organization_id, min_value=min_value, min_units=min_units,
+            development_ids=[uuid.UUID(i) for i in development_ids or []], agent_run_id=run.id,
+        )
+
+    async def match_opportunities(opportunity_ids: list[str] | None = None) -> dict:
+        return await matching_service.match(
+            db, run.organization_id, opportunity_ids=[uuid.UUID(i) for i in opportunity_ids or []]
+        )
+
     async def scan_duplicates() -> int:
         return await resolution_service.scan(db, run.organization_id)
 
@@ -247,6 +268,8 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         "upsert_company": upsert_company,
         "propose_action": propose_action,
         "scan_duplicates": scan_duplicates,
+        "generate_opportunities": generate_opportunities,
+        "match_opportunities": match_opportunities,
         "companies_to_research": companies_to_research,
         "look_up_company": look_up_company,
         "save_company_research": save_company_research,

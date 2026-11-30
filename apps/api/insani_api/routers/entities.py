@@ -381,20 +381,6 @@ async def list_evidence(
 
 
 # ── Opportunities ───────────────────────────────────────────────────
-@router.get("/opportunities", response_model=Page[OpportunityOut])
-async def list_opportunities(
-    stage: str | None = Query(None, max_length=64),
-    limit: int = Limit,
-    offset: int = Offset,
-    p: Principal = Depends(current_principal),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(Opportunity).where(Opportunity.organization_id == p.organization_id)
-    if stage:
-        stmt = stmt.where(Opportunity.stage == stage)
-    return await _page(db, stmt.order_by(Opportunity.created_at.desc()), limit, offset)
-
-
 @router.post("/opportunities", response_model=OpportunityOut, status_code=201)
 async def create_opportunity(
     body: OpportunityCreate,

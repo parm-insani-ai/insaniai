@@ -226,8 +226,9 @@ decisions get a new numbered section.
 ## ADR 015 — Company research: the model proposes, code decides
 
 - **Date:** 2026-11-30
-- **Status:** Accepted. **Not yet run against the live Anthropic API**
-  (no key was available in the build environment); see TASKS.md.
+- **Status:** Accepted. First live run on 2026-11-30 (by the operator):
+  3 companies, 34 facts stored, none rejected, about $0.42 per company
+  on `claude-opus-5-5`. Accuracy of those facts has not been audited.
 - **What it does:** for each company, one Claude request with server-side
   web search and web fetch, given the company's name and the public
   tenders it won. The model reports through a strict-schema tool:
@@ -259,3 +260,36 @@ decisions get a new numbered section.
   fallback. `ANTHROPIC_MODEL_RESEARCH` switches to a cheaper model.
 - **No key, no research:** without `ANTHROPIC_API_KEY` the run fails with
   that message. Nothing is simulated.
+
+## ADR 016 — Trade packages by rule; ranking by transparent weights
+
+- **Date:** 2026-11-30
+- **Status:** Accepted
+- **Requirements are inferred by rule, not by a model.** A permit record
+  carries a type, storeys, units and a declared value. A model would have
+  nothing more to read, so a fixed table maps building kind to the trade
+  packages such a project normally needs. Every requirement is tier
+  `inferred` and says so in its text; none is a tender (working rule 6).
+- **Package values** are a rule-of-thumb share of the applicant's
+  declared value, ±40%, marked "do not use in external communication".
+  The shares are round industry rules of thumb, not sourced data.
+- **Implausible values are skipped.** A low-rise residential project
+  declared above $15M per unit gets no opportunities (one house is on
+  record at $775M). The count is reported on the run.
+- **Thresholds:** by default only projects of $10M+ or 50+ units. On the
+  current data that is 206 projects and about 3,300 opportunities. Any
+  single project can be processed on request.
+- **Ranking** is a weighted average of six factors (trade fit, location,
+  public experience, size fit, qualifications, recent activity), each
+  0–1. Weights are per organization and editable in Settings.
+- **Unknown never helps.** A factor with no data contributes zero, and
+  "evidence completeness" reports how much of the weight rested on known
+  facts. This deliberately ranks well-documented companies above
+  unknown ones; researching a company is how it moves up.
+- **Excluded:** companies marked inactive or do-not-contact.
+- **Stages:** ranking moves an opportunity discovered → researched →
+  matched. Those are internal stages; nothing contacts anyone.
+- **Bulk merge** applies only to company pairs whose distinctive names
+  are identical. Project pairs are always decided one at a time.
+- **Known weakness:** a site with both a planning file and a permit is
+  two records until linked, so its packages appear twice.
