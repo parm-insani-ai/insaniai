@@ -1,0 +1,56 @@
+# Runs the whole of Insani on one machine: database, API, agent worker, web console.
+# NOT YET RUN by the author: no Docker daemon was available. See docs/OPERATIONS.md.
+#
+#   1. Copy .env.example to .env and set JWT_SECRET, ENCRYPTION_KEY, POSTGRES_PASSWORD,
+#      API_PUBLIC_URL and WEB_PUBLIC_URL (and ANTHROPIC_API_KEY if you use research).
+#   2. docker compose up --build -d
+#
+# Put a TLS-terminating reverse proxy in front of ports 8000 and 3000 before exposing them.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: insani
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: insani
+    volumes:
+      - insani-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insani -d insani"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api: &api
+    build: ./apps/api
+    env_file: .env
+    environment:
+      ENV: production
+      DATABASE_URL: postgresql+asyncpg://insani:${POSTGRES_PASSWORD}@db:5432/insani
+      CORS_ORIGINS: ${WEB_PUBLIC_URL:?set WEB_PUBLIC_URL in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "insani_api.workers.runner"]
+    ports: []
+    depends_on:
+      api:
+        condition: service_started
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  insani-db:

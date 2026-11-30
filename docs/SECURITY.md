@@ -132,3 +132,48 @@ Every one of the following emits an `audit_log` row:
 - SSO (SAML / OIDC)
 - SOC 2 formal audit (controls can be pre-aligned)
 - Customer-managed encryption keys
+
+## Security review (2026-11-30)
+
+A review by the author of the code, not an independent audit.
+
+**Checked and in place**
+
+- Every `/v1` route requires a signed-in user except sign-in, first-time
+  setup, the unsubscribe page and the buyer / supplier link routes; an
+  automated test walks every route in the API description to prove it.
+- Every query is scoped to the caller's organization; cross-organization
+  access is tested for each entity type.
+- Role checks on every write; approvals limited to admin and operator.
+- Passwords hashed with argon2id; 15-minute access tokens; single-use
+  rotating refresh tokens stored only as hashes; deactivating a user
+  revokes their sessions.
+- Link tokens (buyer, supplier) are 256-bit random values stored only as
+  SHA-256 hashes; unsubscribe tokens are signed.
+- Sign-in, setup and all public link routes are rate limited.
+- Responses are `no-store`, `nosniff` and cannot be framed; the one HTML
+  page the API serves has a restrictive content security policy and
+  escapes its input (tested with a script-injection attempt).
+- API documentation pages are not served in production. Production
+  refuses to start with a default or short signing secret, or a wildcard
+  CORS origin.
+- All database access goes through the ORM with bound parameters.
+- Content from web pages and model output is never executed or followed
+  as instructions; model output passes code checks before storage.
+- Dependencies scanned: `pip-audit` reports no known vulnerabilities;
+  `npm audit --omit=dev` reports none. (Both found issues in the versions
+  first pinned; those were upgraded and unused libraries removed.)
+
+**Known weaknesses, not fixed**
+
+- Console tokens live in `sessionStorage` (ADR 008); an XSS bug would
+  expose them.
+- No multi-factor sign-in, no account lockout (rate limiting only) and no
+  password-reset flow; an admin must create a new user.
+- Rate limits and request counters are held in memory per process, so
+  they reset on restart and are not shared between API processes.
+- The audit trail cannot be changed through the API, but anyone with
+  direct database access could alter it.
+- Secrets sit in a plain `.env` file on the server.
+- `ENCRYPTION_KEY` is defined but nothing is encrypted at rest yet.
+- No penetration test has been done.

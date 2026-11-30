@@ -289,6 +289,39 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
       known supplier (drywall, roofing materials)
 - [ ] Equipment hire has no quantities, durations or values
 
+## Phase 8 — Production readiness (partly complete)
+
+### Verified
+
+- [x] 86 backend tests pass on current library versions
+- [x] `scripts/e2e_smoke.js` passes in a real browser on a fresh database
+- [x] Full procurement-to-revenue browser flow re-run after the library
+      upgrades
+- [x] Alerts fire at the documented thresholds (worker stalled, failure
+      rate over 5%, approval older than 24 h, public pages failing)
+- [x] Backup restored to a fresh database with identical row counts;
+      restore refuses a non-empty target
+- [x] `pip-audit` and `npm audit` report no known vulnerabilities
+
+### Not verified / not done
+
+- [!] **Docker and compose files have never been built or run.**
+- [!] **The Windows backup script has never been run.**
+- [ ] Alerts appear only in the console
+- [ ] No evaluation of how accurate AI research and AI drafting are
+- [ ] No continuous integration
+- [ ] The known weaknesses listed in `docs/SECURITY.md`
+- [ ] The app has never been hosted or used by an outside party
+
+## What is still simulated or missing, across all phases
+
+- No email sending and no mailbox reading
+- No file attachments
+- Trade packages, package values and most company trades are inferences
+- Company coverage is public-tender winners and suppliers only
+- Developers (buyers) are not known from the data
+- Only 3 companies have been researched on the web
+
 ## Legacy retirement
 
 - [ ] After Phase 8, archive `insani-backend/`, `insani-project/`, and

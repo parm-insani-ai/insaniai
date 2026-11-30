@@ -30,6 +30,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const overview = useApi<Overview>(user ? "/v1/overview" : null, 10000);
+  const ops = useApi<{ alerts: { level: string; code: string; message: string }[] }>(user ? "/v1/ops/status" : null, 30000);
 
   useEffect(() => {
     if (!hasSession()) {
@@ -99,6 +100,15 @@ export function Shell({ children }: { children: ReactNode }) {
             Halifax projects or businesses. External actions are disabled.
           </div>
         )}
+        {ops.data?.alerts.map((a) => (
+          <div
+            key={a.code}
+            role="alert"
+            className={`border-b px-6 py-1.5 text-xs font-medium ${a.level === "critical" ? "border-bad/20 bg-bad-tint text-bad" : "border-warn/20 bg-warn-tint text-warn"}`}
+          >
+            {a.message}
+          </div>
+        ))}
         {o?.agents_paused && (
           <div className="border-b border-bad/20 bg-bad-tint px-6 py-1.5 text-xs font-medium text-bad">
             Agents are paused. No queued runs will start until an admin resumes them.

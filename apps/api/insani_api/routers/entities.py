@@ -357,7 +357,7 @@ async def list_evidence(
 ):
     model = _EVIDENCE_MODELS.get(entity_type)
     if model is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unsupported entity_type")
+        raise HTTPException(422, "Unsupported entity_type")
     await _owned(db, model, entity_id, p)  # tenant check on the parent entity
     rows = (
         await db.execute(
@@ -397,7 +397,7 @@ async def create_opportunity(
         )
     ).scalar_one_or_none()
     if category is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown category")
+        raise HTTPException(422, "Unknown category")
     # An operator-created requirement is an inference until a buyer confirms it.
     requirement = ProcurementRequirement(
         development_id=dev.id,

@@ -81,17 +81,17 @@ async def test_every_v1_route_requires_auth(client):
     # The unsubscribe page is public by design: recipients have no account, the signed token is the credential.
     public = {"/v1/public/unsubscribe", "/v1/auth/status", "/v1/auth/bootstrap", "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout"}
     checked = 0
-    for route in app.routes:
-        path = getattr(route, "path", "")
+    # The OpenAPI document is the framework's stable list of every route and method.
+    for path, operations in app.openapi()["paths"].items():
         # Secure-link pages for buyers and suppliers: the token is the credential (tested in test_phase5).
         if not path.startswith("/v1") or path in public or path.startswith("/v1/public/procurement/"):
             continue
         url = path.replace("{", "").replace("}", "")
-        for method in route.methods - {"HEAD", "OPTIONS"}:
-            r = await client.request(method, url.replace("dev_id", "x"), json={})
+        for method in operations:
+            r = await client.request(method.upper(), url, json={})
             assert r.status_code == 401, f"{method} {path} -> {r.status_code}"
             checked += 1
-    assert checked > 15
+    assert checked > 60
 
 
 async def test_status_reports_bootstrap_state(client):

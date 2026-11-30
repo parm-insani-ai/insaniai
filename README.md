@@ -61,6 +61,8 @@ activate as extensions of the same transaction engine.
 **Phase 1 (Foundation)** — complete. See `TASKS.md` for what is verified
 and what is not, and `docs/ROADMAP.md` for what comes next.
 
+**All eight roadmap phases are built to some degree.** `TASKS.md` lists, phase by phase, what is tested, what was only run by hand, and what is not done. `docs/OPERATIONS.md` is the operator guide.
+
 **Phase 2 (Market discovery)** — complete for developments.
 
 - **Developments are real**: about 950 active Halifax projects (building

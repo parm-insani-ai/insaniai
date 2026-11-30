@@ -195,7 +195,7 @@ async def queue_run(
     except KeyError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown agent")
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Invalid inputs: {exc}")
+        raise HTTPException(422, f"Invalid inputs: {exc}")
     await db.refresh(run)
     return run
 
@@ -262,7 +262,7 @@ async def approve(
         await approval_service.approve(db, req.id, user_id=p.user_id, note=body.note)
         await action_executor.execute(db, req)
     except (action_executor.NoHandler, action_executor.ExternalActionsDisabled) as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+        raise HTTPException(422, str(exc))
     except action_executor.ActionRefused as exc:
         # Raised before anything was sent; the rollback leaves the request pending.
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc))

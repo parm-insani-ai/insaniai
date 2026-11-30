@@ -65,6 +65,7 @@ npm run dev     # http://localhost:3000
 ```bash
 cd apps/api && pytest
 cd apps/web && npm run typecheck && npm run build
+node scripts/e2e_smoke.js   # from the repo root; needs the stack running on an empty database
 ```
 
 ## Working rules (non-negotiable)

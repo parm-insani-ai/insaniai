@@ -84,13 +84,21 @@ Exit: no outbound message leaves the system without an approval record.
 - [x] Supplier source from public supply awards (ADR 019)
 - [ ] A real supplier directory for materials and equipment hire
 
-## Phase 8 — Production readiness
+## Phase 8 — Production readiness (partly complete)
 
-- Automated integration + E2E tests (pytest + Playwright)
-- Agent evaluation suites
-- Security review and permission tests
-- Monitoring, alerting, backups
-- Deployment pipeline (containers + managed Postgres)
-- Operator documentation
+- [x] Automated tests: 86 backend tests; a committed browser smoke test
+- [x] Security review and permission tests; dependency scans clean
+- [x] Monitoring: status endpoint and in-console alerts
+- [x] Backups: scripts, with a restore proven on a fresh database
+- [x] Operator documentation (`docs/OPERATIONS.md`)
+- [ ] Deployment: container and compose files are written but have never
+      been built or run
+- [ ] Alert delivery outside the console (email or pager)
+- [ ] Agent evaluation suites (accuracy of research and drafting against
+      known answers); needs a labelled sample and live model runs
+- [ ] Continuous integration running the tests on every push
+- [ ] Independent security review
 
 Exit: single operator can run the system end-to-end and track revenue.
+On one computer, with mock or live open data, this is met. Hosted for
+outside parties, it is not yet.

@@ -18,8 +18,10 @@ from starlette.responses import JSONResponse
 
 from insani_api.core.config import settings
 from insani_api.core.db import engine
+from insani_api.core import ops_metrics
 from insani_api.core.logging import configure_logging, logger
 from insani_api.routers import (
+    admin,
     auth,
     entities,
     operations,
@@ -36,6 +38,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        # API responses carry tokens and business data: never cache them.
+        response.headers["Cache-Control"] = "no-store"
+        if response.headers.get("content-type", "").startswith("text/html") and not request.url.path.startswith(("/docs", "/redoc")):
+            # The only HTML this API serves is the unsubscribe page: no scripts, forms post to self.
+            response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
+        ops_metrics.record(request.url.path, response.status_code)
         if settings.is_prod:
             response.headers["Strict-Transport-Security"] = (
                 "max-age=63072000; includeSubDomains; preload"
@@ -57,8 +65,10 @@ app = FastAPI(
     description="Agentic construction commerce marketplace — operator API",
     version="0.1.0-phase1",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    # Interactive API docs are a development aid; they are not served in production.
+    docs_url=None if settings.is_prod else "/docs",
+    redoc_url=None if settings.is_prod else "/redoc",
+    openapi_url=None if settings.is_prod else "/openapi.json",
 )
 
 
@@ -82,6 +92,7 @@ app.include_router(opportunities.router)
 app.include_router(outreach.router)
 app.include_router(procurement.router)
 app.include_router(procurement.public)
+app.include_router(admin.router)
 
 
 @app.get("/health")

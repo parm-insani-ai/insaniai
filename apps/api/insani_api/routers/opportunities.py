@@ -262,9 +262,9 @@ async def set_weights(
 ):
     unknown = set(body.weights) - set(matching_service.DEFAULT_WEIGHTS)
     if unknown or any(not 0 <= v <= 100 for v in body.weights.values()):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Weights must be 0–100 for the known factors")
+        raise HTTPException(422, "Weights must be 0–100 for the known factors")
     if body.weights and sum(matching_service.effective_weights(body.weights).values()) <= 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "At least one weight must be above zero")
+        raise HTTPException(422, "At least one weight must be above zero")
     org = (await db.execute(select(Organization).where(Organization.id == p.organization_id))).scalar_one()
     before = dict(org.matching_weights or {})
     org.matching_weights = dict(body.weights)

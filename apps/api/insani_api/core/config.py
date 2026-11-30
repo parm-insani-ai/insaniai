@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     )
 
     # Auth
-    jwt_secret: str = "dev-secret-change-in-production"
+    jwt_secret: str = "dev-only-secret-change-in-production-0000"
     jwt_algorithm: str = "HS256"
     access_token_ttl_seconds: int = 900
     refresh_token_ttl_days: int = 30
@@ -100,8 +100,8 @@ def get_settings() -> Settings:
     s.is_prod = s.env == "production"
     # Fail hard in production if defaults slipped through.
     if s.is_prod:
-        if s.jwt_secret in {"dev-secret-change-in-production", ""}:
-            raise RuntimeError("JWT_SECRET must be set in production")
+        if s.jwt_secret.startswith("dev-") or len(s.jwt_secret) < 32:
+            raise RuntimeError("JWT_SECRET must be set to a random value of at least 32 characters in production")
         if s.encryption_key in {"dev-fernet-key-change-in-production", ""}:
             raise RuntimeError("ENCRYPTION_KEY must be set in production")
         if "*" in s.cors_list():

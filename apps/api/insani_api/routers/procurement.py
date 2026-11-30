@@ -409,7 +409,7 @@ async def buyer_approve(request: Request, body: BuyerDecision, db: AsyncSession 
 @limiter.limit("20/minute")
 async def buyer_request_changes(request: Request, body: BuyerDecision, db: AsyncSession = Depends(get_db)) -> dict:
     if len(body.note.strip()) < 5:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what should change")
+        raise HTTPException(422, "Say what should change")
     try:
         await ps.buyer_request_changes(db, await ps.event_for_buyer(db, body.token), body.name, body.note)
     except (ps.Forbidden, ps.ProcurementError) as exc:

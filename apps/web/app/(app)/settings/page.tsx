@@ -7,6 +7,45 @@ import { Badge, Empty, ErrorNote, Field, PageHeader, human } from "@/components/
 
 const ROLES = ["admin", "operator", "business_dev", "procurement", "read_only"];
 
+type AuditEntry = { at: string; action: string; actor: string; entity_type: string; note: string };
+
+function AuditLog() {
+  const [filter, setFilter] = useState("");
+  const { data, error } = useApi<{ total: number; items: AuditEntry[] }>(
+    `/v1/audit-log?limit=50${filter ? `&action=${encodeURIComponent(filter)}` : ""}`,
+  );
+  return (
+    <div className="card overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-line p-3">
+        <select className="input w-56" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Activity filter">
+          <option value="">Everything</option>
+          <option value="approval.">Approvals</option>
+          <option value="communication.">Outreach messages</option>
+          <option value="consent.">Consent and unsubscribes</option>
+          <option value="procurement.">Requests for quotes</option>
+          <option value="fee.">Fees</option>
+          <option value="user.">Users</option>
+          <option value="company.merged">Merges</option>
+        </select>
+        <span className="text-xs text-ink-faint">{data ? `${data.total} entries; newest 50 shown. Entries cannot be edited or deleted.` : ""}</span>
+      </div>
+      <ErrorNote message={error} />
+      <table className="w-full">
+        <tbody className="divide-y divide-line">
+          {data?.items.map((e, i) => (
+            <tr key={i}>
+              <td className="td whitespace-nowrap text-ink-soft">{new Date(e.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</td>
+              <td className="td">{e.actor}</td>
+              <td className="td font-medium">{e.action}</td>
+              <td className="td text-ink-soft">{e.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function SenderEditor({ canEdit }: { canEdit: boolean }) {
   const { data, error, reload } = useApi<SenderProfile>("/v1/settings/sender-profile");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -176,6 +215,13 @@ export default function SettingsPage() {
 
       <h2 className="mb-2 mt-8 text-sm font-semibold">Match ranking weights</h2>
       <WeightsEditor canEdit={isAdmin} />
+
+      {isAdmin && (
+        <>
+          <h2 className="mb-2 mt-8 text-sm font-semibold">Activity log</h2>
+          <AuditLog />
+        </>
+      )}
 
       <h2 className="mb-2 mt-8 text-sm font-semibold">Users</h2>
       {!isAdmin && me.data && <div className="card"><Empty>Only an administrator can manage users.</Empty></div>}
