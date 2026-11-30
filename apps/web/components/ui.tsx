@@ -11,7 +11,7 @@ const TONES: Record<string, string> = {
 
 const STATUS_TONE: Record<string, keyof typeof TONES> = {
   succeeded: "good", approved: "good", researched: "good", no_match: "warn", error: "bad",
-  sent: "good", granted: "good", interested: "good", pending_approval: "warn", suppressed: "bad", withdrawn: "bad", none: "plain", verified: "good", confirmed: "good", active_participant: "good",
+  sent: "good", granted: "good", issued: "good", buyer_approved: "good", awaiting_buyer: "warn", closed: "plain", submitted: "good", declined: "bad", opened: "plain", invited: "plain", draft: "plain", collected: "good", earned: "good", invoiced: "warn", agreed: "warn", interested: "good", pending_approval: "warn", suppressed: "bad", withdrawn: "bad", none: "plain", verified: "good", confirmed: "good", active_participant: "good",
   queued: "plain", running: "warn", pending: "warn", blocked_awaiting_approval: "warn",
   inferred: "warn", estimated: "warn", reported: "plain",
   failed: "bad", rejected: "bad", expired: "bad", budget_exceeded: "bad", cancelled: "bad",
@@ -106,4 +106,10 @@ export function Pager({
 export const money = (v: string | number | null | undefined) =>
   v == null
     ? null
-    : Number(v).toLocaleString("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
+    : Number(v).toLocaleString("en-CA", {
+        style: "currency",
+        currency: "CAD",
+        // Whole dollars for estimates; exact cents whenever the amount has any.
+        minimumFractionDigits: Number(v) % 1 ? 2 : 0,
+        maximumFractionDigits: 2,
+      });

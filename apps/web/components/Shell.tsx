@@ -15,13 +15,13 @@ export const NAV: { href: string; label: string; phase?: number }[] = [
   { href: "/market-intelligence", label: "Market intelligence" },
   { href: "/opportunities", label: "Opportunities" },
   { href: "/outreach", label: "Outreach" },
-  { href: "/subcontracting", label: "Subcontracting", phase: 5 },
+  { href: "/subcontracting", label: "Subcontracting", phase: 7 },
   { href: "/materials", label: "Materials", phase: 6 },
   { href: "/equipment", label: "Equipment", phase: 7 },
-  { href: "/procurement", label: "Procurement", phase: 5 },
+  { href: "/procurement", label: "Procurement" },
   { href: "/approvals", label: "Approvals" },
   { href: "/agents", label: "Agents" },
-  { href: "/revenue", label: "Revenue", phase: 8 },
+  { href: "/revenue", label: "Revenue" },
   { href: "/settings", label: "Settings" },
 ];
 

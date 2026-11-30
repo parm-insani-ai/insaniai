@@ -81,6 +81,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const post = <T,>(path: string, body: unknown = {}) =>
   api<T>(path, { method: "POST", body: JSON.stringify(body) });
+/** Calls for buyer and supplier pages: no login, the link's token is the credential. */
+export async function publicApi<T>(path: string, body?: unknown): Promise<T> {
+  const res = await raw(path, body ? { method: "POST", body: JSON.stringify(body) } : {}, null);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, describe(data?.detail, `Request failed (${res.status})`));
+  return data as T;
+}
+
 export const patch = <T,>(path: string, body: unknown) =>
   api<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 

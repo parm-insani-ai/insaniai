@@ -33,6 +33,10 @@ and setup. Its credential is a signed token naming one contact. It can
 only suppress that contact, returns the same page for valid and invalid
 tokens after submission, and exposes no data.
 
+`/v1/public/procurement/*` serves buyers and suppliers. Each call carries
+a link token that maps to one request (buyer) or one invitation
+(supplier). These routes are rate limited per address.
+
 ## Authorization
 
 - **Role-based access control.** Roles: `admin`, `operator`,

@@ -63,25 +63,19 @@ Exit: discovered developments produce ranked matches with evidence.
 
 Exit: no outbound message leaves the system without an approval record.
 
-## Phase 5 — Procurement execution
+## Phase 5 — Procurement execution (complete)
 
-- Procurement Agent
-- RFP/RFQ editor + buyer approval pages
-- Signed supplier invitation links + bid portal
-- Clarification workflows
+- [x] Request for quotes with buyer sign-off by secure link
+- [x] Supplier invitations, sealed bids and questions by secure link
+- [x] Bid confidentiality between suppliers
+- [ ] File attachments and versioned addenda (needs object storage)
 
-Exit: a buyer can approve a tender; suppliers submit without accounts;
-bid confidentiality holds row-by-row.
+## Phase 6 — Transaction monetization (complete)
 
-## Phase 6 — Transaction monetization
-
-- Bid Evaluation Agent + comparison matrix UI
-- Award recording
-- Fee agreement entity
-- Revenue dashboard (earned vs invoiced vs collected)
-
-Exit: a full workflow from discovered development to `fee_earned`
-transitions cleanly with audit trail.
+- [x] Bid comparison (Agent 08) and comparison table
+- [x] Award recording with a second approval
+- [x] Fee agreement and earned / invoiced / collected tracking
+- [x] Revenue page with three separate totals
 
 ## Phase 7 — Marketplace expansion
 

@@ -188,6 +188,17 @@ trusted extension, so the database owner can create it).
   (provider | manual), reply fields. Status: pending_approval, approved,
   sent, rejected, withdrawn.
 
+## Procurement columns
+
+- `procurement_events`: `organization_id`, `requirements_text`,
+  `buyer_token_hash`, `buyer_token_expires_at`, `buyer_approver_name`,
+  `buyer_change_request`, `closed_at`. Status: draft, awaiting_buyer,
+  buyer_approved, issued, closed.
+- `clarifications` — supplier question, answer, whether published.
+- `transactions.decided_by`, `decision_note`.
+- `revenue_records.earned_amount`, `agreement_note`,
+  `collection_reference`.
+
 ## Not yet used: PostGIS and pgvector
 
 The schema stores latitude/longitude as plain numerics and has no vector

@@ -13,6 +13,7 @@ function summary(r: AgentRun) {
       `${o.skipped ? `, skipped ${o.skipped} (${String(o.skipped_reason).toLowerCase()})` : ""}` +
       `${o.duplicates_flagged ? `, ${o.duplicates_flagged} possible duplicates` : ""} (source: ${String(o.data_source).replace(/_/g, " ")})`;
   if (o.awaiting_approval) return "Waiting for an operator decision in Approvals";
+  if ("shortlisted" in o) return `${o.bids} bid(s) compared. ${o.summary}`;
   if ("companies_considered" in o) {
     const reasons = Object.entries((o.skipped_reasons ?? {}) as Record<string, string>).map(([c, r]) => `${c}: ${r}`);
     return `${o.drafted} draft(s) waiting in Approvals, ${o.skipped} skipped${reasons.length ? ` (${reasons.join("; ")})` : ""}. Nothing sent.`;
@@ -121,6 +122,9 @@ export default function AgentsPage() {
                 Start this from an opportunity’s page (“Draft outreach to top 3”); it needs to know which one.
               </p>
             )}
+            {a.name === "bid_evaluation" && (
+              <p className="mt-3 text-xs text-ink-faint">Start this from a closed request on the Procurement page.</p>
+            )}
             {a.name === "market_intelligence" && (
               <label className="mt-3 block">
                 <span className="label">Projects worth at least ($)</span>
@@ -160,7 +164,7 @@ export default function AgentsPage() {
             )}
             <button
               className="btn mt-3"
-              disabled={a.name === "business_development"}
+              disabled={a.name === "business_development" || a.name === "bid_evaluation"}
               onClick={() =>
                 act("/v1/agent-runs", {
                   agent: a.name,

@@ -34,6 +34,7 @@ from insani_api.adapters.llm import company_research
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
 from insani_api.agents.opportunities import MarketIntelligenceAgent, OpportunityMatchingAgent
 from insani_api.agents.outreach import BusinessDevelopmentAgent
+from insani_api.agents.procurement import BidEvaluationAgent
 from insani_api.agents.research import CompanyResearchAgent
 from insani_api.core.config import settings
 from insani_api.core.logging import logger
@@ -47,6 +48,7 @@ from insani_api.models import (
     MarketplaceCategory,
     OpportunityMatch,
     Organization,
+    ProcurementEvent,
 )
 from insani_api.services import (
     approval_service,
@@ -54,6 +56,7 @@ from insani_api.services import (
     intelligence_service,
     matching_service,
     outreach_service,
+    procurement_service,
     research_service,
     resolution_service,
 )
@@ -70,6 +73,7 @@ AGENTS: dict[str, Agent] = {
         MarketIntelligenceAgent(),
         OpportunityMatchingAgent(),
         BusinessDevelopmentAgent(),
+        BidEvaluationAgent(),
         DiagnosticAgent(),
     )
 }
@@ -81,6 +85,7 @@ AGENT_DESCRIPTIONS = {
     "market_intelligence": "Market Intelligence (Agents 03 and 05) — infers the trade packages each large development will need and opens an opportunity for each. Inferences, never tenders",
     "opportunity_matching": "Opportunity Matching (Agent 04) — ranks companies for each open opportunity using the weights in Settings",
     "business_development": "Business Development (Agent 06) — drafts outreach to the top-ranked companies for an opportunity. Refuses contacts without recorded consent; every draft waits in Approvals",
+    "bid_evaluation": "Bid Evaluation (Agent 08) — compares the bids on a closed request side by side and lists flags. It recommends nothing beyond the facts; the buyer decides the award",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -266,6 +271,19 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
             return {"drafted": False, "reason": str(exc)}
         return {"drafted": True, "communication_id": str(comm.id), "drafted_by": comm.drafted_by, "note": note}
 
+    async def compare_bids(procurement_event_id: str) -> dict:
+        event = (
+            await db.execute(
+                select(ProcurementEvent).where(
+                    ProcurementEvent.id == uuid.UUID(procurement_event_id),
+                    ProcurementEvent.organization_id == run.organization_id,
+                )
+            )
+        ).scalar_one()
+        ev = await procurement_service.evaluate(db, event, agent_run_id=run.id)
+        return {"bids": len(ev.comparison_json["bids"]), "shortlisted": len(ev.shortlist_json),
+                "summary": ev.recommendation_text}
+
     async def scan_duplicates() -> int:
         return await resolution_service.scan(db, run.organization_id)
 
@@ -310,6 +328,7 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         "upsert_company": upsert_company,
         "propose_action": propose_action,
         "scan_duplicates": scan_duplicates,
+        "compare_bids": compare_bids,
         "outreach_candidates": outreach_candidates,
         "draft_outreach": draft_outreach,
         "generate_opportunities": generate_opportunities,

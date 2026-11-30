@@ -19,7 +19,15 @@ from starlette.responses import JSONResponse
 from insani_api.core.config import settings
 from insani_api.core.db import engine
 from insani_api.core.logging import configure_logging, logger
-from insani_api.routers import auth, entities, operations, opportunities, outreach, review
+from insani_api.routers import (
+    auth,
+    entities,
+    operations,
+    opportunities,
+    outreach,
+    procurement,
+    review,
+)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -72,6 +80,8 @@ app.include_router(operations.router)
 app.include_router(review.router)
 app.include_router(opportunities.router)
 app.include_router(outreach.router)
+app.include_router(procurement.router)
+app.include_router(procurement.public)
 
 
 @app.get("/health")

@@ -88,6 +88,64 @@ function MatchCard({ m, rank, d }: { m: Match; rank: number; d: OpportunityDetai
   );
 }
 
+function ProcurementBox({ d, onChange }: { d: OpportunityDetail; onChange: () => void }) {
+  const event = useApi<{ id: string; status: string; buyer: string } | null>(`/v1/opportunities/${d.id}/procurement-event`);
+  const [q, setQ] = useState("");
+  const found = useApi<{ items: { id: string; legal_name: string }[] }>(q.length >= 2 ? `/v1/companies?limit=8&q=${encodeURIComponent(q)}` : null);
+  const [error, setError] = useState<string | null>(null);
+  const [buyer, setBuyer] = useState<string | null>(null);
+  const canStart = ["buyer_authorization_obtained", "procurement_preparation"].includes(d.stage);
+
+  async function run(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request failed");
+    }
+    await event.reload();
+    onChange();
+  }
+
+  return (
+    <div className="card mt-3 p-4 text-sm">
+      <div className="mb-2 font-semibold">Request for quotes</div>
+      <ErrorNote message={error} />
+      {event.data ? (
+        <p>
+          <Badge value={event.data.status} /> for {event.data.buyer || "the buyer"}.{" "}
+          <Link href={`/procurement/${event.data.id}`} className="text-brand underline">Open the request</Link>
+        </p>
+      ) : (
+        <>
+          <p className="text-ink-soft">
+            A request for quotes can start once the buyer has confirmed the need and authorized it (stage “buyer
+            authorization obtained”). Record who the buyer is, move the stage as each step really happens, then start.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input className="input w-64" placeholder="Find the buyer (developer) company" value={q} onChange={(e) => setQ(e.target.value)} />
+            {found.data?.items.map((c) => (
+              <button key={c.id} className="btn" onClick={() => run(async () => {
+                await api(`/v1/opportunities/${d.id}/buyer`, { method: "PUT", body: JSON.stringify({ company_id: c.id }) });
+                setBuyer(c.legal_name);
+                setQ("");
+              })}>
+                Set buyer: {c.legal_name}
+              </button>
+            ))}
+            {buyer && <span className="text-brand-dark">Buyer set: {buyer}</span>}
+          </div>
+          <button className="btn btn-primary mt-3" disabled={!canStart}
+            onClick={() => run(() => post(`/v1/opportunities/${d.id}/procurement-event`))}>
+            Start request for quotes
+          </button>
+          {!canStart && <span className="ml-2 text-xs text-ink-faint">Not available at stage “{human(d.stage)}”.</span>}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function OpportunityPage() {
   const { id } = useParams<{ id: string }>();
   const { data: d, error, reload } = useApi<OpportunityDetail>(`/v1/opportunities/${id}/detail`);
@@ -143,6 +201,8 @@ export default function OpportunityPage() {
         <Field label="Project"><Link className="text-brand underline" href={`/opportunities?development=${d.development_id}`}>All its packages</Link></Field>
         <Field label="Next step">{d.recommended_next_action || "—"}</Field>
       </div>
+
+      <ProcurementBox d={d} onChange={reload} />
 
       <div className="mb-2 mt-8 flex items-center justify-between">
         <h2 className="text-sm font-semibold">Ranked companies ({d.matches.length})</h2>

@@ -228,14 +228,52 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [ ] Replies are logged by hand; no mailbox is read
 - [ ] No screen for buyer-side (developer) outreach
 
-## Phase 5 — Procurement execution (next)
+## Phases 5 and 6 — Procurement, award and fees (complete)
 
-- [ ] Procurement event and RFQ document for a verified opportunity
-- [ ] Buyer approval page by secure link
-- [ ] Supplier invitation links and bid submission without accounts
-- [ ] Bid confidentiality between suppliers
+### Verified by automated tests (80 tests total)
 
-Phases 6–8 are summarised in `docs/ROADMAP.md`.
+- [x] A request cannot start before buyer authorization or without a
+      named buyer; cannot be issued without buyer sign-off and an
+      operator approval; editing after sign-off voids it
+- [x] Buyer approval is idempotent; forged, expired and superseded
+      links return 403
+- [x] Only interested companies can be invited
+- [x] A supplier cannot read another supplier's bid by any route, and
+      its page never contains another bidder's name, price or question
+- [x] Operators cannot see amounts before close; after the deadline
+      every supplier change returns 410
+- [x] Questions are private until published; published answers are
+      anonymous
+- [x] Comparison flags and shortlist; comparing awards nothing
+- [x] Award needs a named decider and a second approval; rejection
+      rolls back; a bid from elsewhere is refused
+- [x] Fee steps in order only; amount computed from the agreement;
+      earned, invoiced and collected totals are distinct
+
+### Verified by running it (browser, separate buyer and supplier sessions)
+
+- [x] Set buyer → draft → invite → buyer approves on their page → issue
+      → approve → two suppliers bid on their pages, one asks a question →
+      sealed view → close → compare → record award → approve → fee
+      agreed, earned, invoiced, collected → revenue page
+
+### Not verified / known gaps
+
+- [ ] Buyer and supplier pages have only been opened on localhost. Real
+      outside parties need the app hosted at a public address.
+- [ ] No attachments: drawings, specifications and bid documents cannot
+      be uploaded
+- [ ] The path to "buyer authorization obtained" is a series of manual
+      stage moves; nothing verifies the buyer really said yes
+- [ ] Developers are not known from permit data; the buyer is whoever
+      the operator names
+- [ ] One round of bidding only; no addenda, no re-bid
+
+## Phase 7 — Marketplace expansion (next)
+
+- [ ] Materials and equipment opportunities on the same engine
+
+Phase 8 is summarised in `docs/ROADMAP.md`.
 
 ## Legacy retirement
 

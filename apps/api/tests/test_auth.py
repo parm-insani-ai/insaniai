@@ -83,7 +83,8 @@ async def test_every_v1_route_requires_auth(client):
     checked = 0
     for route in app.routes:
         path = getattr(route, "path", "")
-        if not path.startswith("/v1") or path in public:
+        # Secure-link pages for buyers and suppliers: the token is the credential (tested in test_phase5).
+        if not path.startswith("/v1") or path in public or path.startswith("/v1/public/procurement/"):
             continue
         url = path.replace("{", "").replace("}", "")
         for method in route.methods - {"HEAD", "OPTIONS"}:

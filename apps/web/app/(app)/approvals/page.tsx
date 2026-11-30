@@ -36,7 +36,12 @@ function Card({ a, onDone }: { a: Approval; onDone: () => void }) {
   return (
     <div className="card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-semibold">{isMessage ? "Outreach email" : a.category}</div>
+        <div className="font-semibold">
+          {isMessage ? "Outreach email"
+            : a.category === "procurement.issue_rfq" ? "Issue request for quotes to suppliers"
+            : a.category === "procurement.record_award" ? "Record the buyer’s award decision"
+            : a.category}
+        </div>
         <div className="flex items-center gap-2 text-xs text-ink-faint">
           <span>Requested {when(a.created_at)}</span>
           <Badge value={a.status} />

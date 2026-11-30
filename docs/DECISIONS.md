@@ -336,3 +336,45 @@ decisions get a new numbered section.
 - **Drafting.** Claude writes the editable part when a key is configured;
   otherwise, or if the call fails, a fixed template is used and the draft
   says so. Model drafting has not been run against the live API.
+
+## ADR 018 — Procurement by secure link; sealed bids; recorded awards and fees
+
+- **Date:** 2026-11-30
+- **Status:** Accepted
+- **Two approvals before suppliers can bid.** The buyer approves the
+  request on a private page (signed, expiring token; no account), and an
+  operator approval request must then be approved. Editing the request
+  after the buyer approved voids that approval. Buyer approval is
+  idempotent: a second click changes nothing.
+- **Who can be invited.** Only companies marked interested, qualified or
+  active participant, so nobody receives a bid invitation cold.
+- **Tokens.** Buyer and supplier tokens are random 256-bit values; only
+  their SHA-256 hash is stored. A link is shown once; creating a new one
+  cancels the old. Supplier links work only once the request is issued.
+- **Bid confidentiality.** A supplier token reaches exactly one
+  invitation. Responses contain that supplier's own bid, published
+  answers, and its own questions; never another bidder's name, price or
+  question. Asking for another bid by id returns 403 whether or not it
+  exists.
+- **Sealed until close.** Operators see who has bid but no amounts until
+  the deadline has passed and bidding is closed. After the deadline
+  suppliers get 410 on any change.
+- **Questions.** Private to the asker until an operator publishes the
+  answer; published answers never name the asker.
+- **Comparison is arithmetic, not judgement.** Bids are laid side by side
+  with price against the median, validity, exclusions and flags (missing
+  insurance or WCB confirmation, more than 30% below the median). No
+  model is involved and nothing is recommended beyond the facts.
+- **Awards are the buyer's.** An operator records the buyer's choice and
+  who made it; a second approval is required before it takes effect.
+  Rejecting returns the opportunity to the comparison stage. The system
+  never selects a winner.
+- **Fees are recorded, not charged.** The agreement (percentage or fixed,
+  with who agreed and when) must exist before a fee can be earned; the
+  amount is computed in code from the awarded value; invoiced and
+  collected are separate steps and collection needs a payment reference.
+  The system does not issue invoices or take payment (excluded from V1).
+- **Links are delivered by the operator**, as with outreach. Buyer and
+  supplier pages need the web app reachable from the internet.
+- **Not built:** file attachments (drawings, specifications, bid
+  documents); addenda as versioned documents; multi-round bidding.

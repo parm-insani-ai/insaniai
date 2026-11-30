@@ -14,8 +14,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from insani_api.core.config import settings
-from insani_api.models import AgentRun, AgentRunStatus, ApprovalRequest, AuditLog, Communication
-from insani_api.services import approval_service, outreach_service
+from insani_api.models import (
+    AgentRun,
+    AgentRunStatus,
+    ApprovalRequest,
+    AuditLog,
+    Communication,
+    ProcurementEvent,
+)
+from insani_api.services import approval_service, outreach_service, procurement_service
 
 Handler = Callable[[AsyncSession, ApprovalRequest], Awaitable[dict]]
 
@@ -58,12 +65,42 @@ async def _communication_send(db: AsyncSession, req: ApprovalRequest) -> dict:
         raise ActionRefused(str(exc)) from exc
 
 
+async def _event(db: AsyncSession, req: ApprovalRequest) -> ProcurementEvent:
+    event = (
+        await db.execute(
+            select(ProcurementEvent)
+            .where(ProcurementEvent.id == req.target_id, ProcurementEvent.organization_id == req.organization_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if event is None:
+        raise ActionRefused("The request for quotes no longer exists")
+    return event
+
+
+async def _issue_rfq(db: AsyncSession, req: ApprovalRequest) -> dict:
+    try:
+        return await procurement_service.issue(db, await _event(db, req))
+    except procurement_service.ProcurementError as exc:
+        raise ActionRefused(str(exc)) from exc
+
+
+async def _record_award(db: AsyncSession, req: ApprovalRequest) -> dict:
+    try:
+        return await procurement_service.record_award(db, await _event(db, req), req.proposed_action_json)
+    except procurement_service.ProcurementError as exc:
+        raise ActionRefused(str(exc)) from exc
+
+
 # category -> (handler, is_external)
 HANDLERS: dict[str, tuple[Handler, bool]] = {
     "diagnostic.echo": (_diagnostic_echo, False),
     # Not flagged external here because approving does not by itself send anything;
     # the handler only dispatches when a provider exists and external actions are on.
     outreach_service.CATEGORY: (_communication_send, False),
+    # Issuing makes supplier links usable; the links are delivered by the operator.
+    procurement_service.ISSUE_CATEGORY: (_issue_rfq, False),
+    procurement_service.AWARD_CATEGORY: (_record_award, False),
 }
 
 
@@ -107,6 +144,8 @@ async def execute(db: AsyncSession, req: ApprovalRequest) -> dict:
 
 
 async def on_rejected(db: AsyncSession, req: ApprovalRequest) -> None:
+    if req.category == procurement_service.AWARD_CATEGORY and req.target_id:
+        await procurement_service.withdraw_award(db, await _event(db, req))
     if req.target_type == "communication" and req.target_id:
         comm = (await db.execute(select(Communication).where(Communication.id == req.target_id))).scalar_one_or_none()
         if comm and comm.status == "pending_approval":

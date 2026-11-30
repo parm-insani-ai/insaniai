@@ -645,7 +645,40 @@ class ProcurementEvent(Base):
     submission_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     buyer_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    status: Mapped[str] = mapped_column(String(32), default="draft")
+    status: Mapped[str] = mapped_column(String(32), default="draft")  # draft | awaiting_buyer | buyer_approved | issued | closed | cancelled
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    # What every bid must include; shown to the buyer and to suppliers.
+    requirements_text: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    # Buyer sign-off link: only the hash of the token is stored.
+    buyer_token_hash: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
+    buyer_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    buyer_approver_name: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
+    buyer_change_request: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Clarification(Base):
+    """A supplier's question on a request for quotes, and the answer once given.
+
+    Unpublished rows are visible only to the asker and to operators. A
+    published answer is shown to every invited supplier without naming the asker.
+    """
+
+    __tablename__ = "clarifications"
+
+    procurement_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("procurement_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    invitation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invitations.id", ondelete="SET NULL"), nullable=True
+    )
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
 
 class ProcurementDocument(Base):
@@ -747,6 +780,9 @@ class Transaction(Base):
     awarded_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(8), default="CAD")
     status: Mapped[str] = mapped_column(String(32), default="awarded")
+    # Who at the buyer made the award decision, as recorded by the operator.
+    decided_by: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
+    decision_note: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
 
 
 class RevenueRecord(Base):
@@ -766,6 +802,10 @@ class RevenueRecord(Base):
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     state: Mapped[str] = mapped_column(String(32), default=RevenueState.PENDING_AGREEMENT.value)
     agreement_document_key: Mapped[str] = mapped_column(String(1024), default="")
+    # Fee amount fixed when the fee is marked earned (computed in code, never by a model).
+    earned_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    agreement_note: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    collection_reference: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
 
 
 # ─────────────────────────────────────────────────────────────────────
