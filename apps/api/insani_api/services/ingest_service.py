@@ -291,18 +291,12 @@ async def upsert_company(
     company.last_verified_at = datetime.now(timezone.utc)
     await db.flush()
 
-    # Capabilities: only trades that exist in the category tree are linked.
-    if record.trades:
+    # Capabilities: only slugs that exist in the category tree are linked.
+    wanted = {"trade": record.trades, "material": record.materials, "equipment": record.equipment}
+    if any(wanted.values()):
         cats = {
-            c.slug: c
-            for c in (
-                await db.execute(
-                    select(MarketplaceCategory).where(
-                        MarketplaceCategory.category_type == "trade",
-                        MarketplaceCategory.slug.in_(record.trades),
-                    )
-                )
-            ).scalars()
+            (c.category_type, c.slug): c
+            for c in (await db.execute(select(MarketplaceCategory))).scalars()
         }
         have = {
             c.category_id
@@ -312,10 +306,12 @@ async def upsert_company(
                 )
             ).scalars()
         }
-        for slug in record.trades:
-            cat = cats.get(slug)
-            if cat and cat.id not in have:
-                db.add(CompanyCapability(company_id=company.id, category_id=cat.id, verified=False))
+        for kind, slugs in wanted.items():
+            for slug in slugs:
+                cat = cats.get((kind, slug))
+                if cat and cat.id not in have:
+                    db.add(CompanyCapability(company_id=company.id, category_id=cat.id, verified=False))
+                    have.add(cat.id)
 
     await _record_evidence(
         db,
@@ -325,6 +321,8 @@ async def upsert_company(
         fields={
             "legal_name": record.legal_name,
             "trades": ", ".join(record.trades),
+            "materials": ", ".join(record.materials),
+            "equipment": ", ".join(record.equipment),
             **{k: v for k, v in fields.items() if k != "country"},
             **record.extra_facts,
         },

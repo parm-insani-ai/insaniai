@@ -5,6 +5,7 @@ import { useApi } from "@/lib/api";
 import { Empty, ErrorNote, PageHeader, money } from "@/components/ui";
 
 type TradeMarket = {
+  marketplace: string;
   trade_slug: string;
   trade_name: string;
   opportunities: number;
@@ -21,7 +22,7 @@ export default function MarketIntelligencePage() {
     <>
       <PageHeader
         title="Market intelligence"
-        sub="Inferred demand against known supply, by trade. Where many packages meet few known companies, the company list is the gap."
+        sub="Inferred demand against known supply, by category in each marketplace. Where many packages meet few known companies, the company list is the gap."
       />
       <ErrorNote message={error} />
       <div className="card overflow-x-auto">
@@ -35,18 +36,19 @@ export default function MarketIntelligencePage() {
           <table className="w-full">
             <thead className="border-b border-line">
               <tr>
-                <th className="th">Trade</th><th className="th text-right">Open packages</th>
+                <th className="th">Category</th><th className="th">Marketplace</th><th className="th text-right">Open packages</th>
                 <th className="th text-right">Estimated total (inferred)</th>
                 <th className="th text-right">Known companies</th><th className="th text-right">Researched</th>
                 <th className="th text-right">Packages per company</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {data.map((r) => (
-                <tr key={r.trade_slug}>
+              {data.filter((r) => r.opportunities > 0 || r.companies > 0).map((r) => (
+                <tr key={`${r.marketplace}:${r.trade_slug}`}>
                   <td className="td font-medium">
                     <Link href="/opportunities" className="text-brand-dark underline">{r.trade_name}</Link>
                   </td>
+                  <td className="td text-ink-soft">{{ trade: "Subcontracting", material: "Materials", equipment: "Equipment" }[r.marketplace] ?? r.marketplace}</td>
                   <td className="td text-right tabular-nums">{r.opportunities}</td>
                   <td className="td whitespace-nowrap text-right tabular-nums">
                     {Number(r.estimated_value_high) ? `${money(r.estimated_value_low)} – ${money(r.estimated_value_high)}` : "Not estimated"}

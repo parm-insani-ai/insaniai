@@ -6,6 +6,7 @@ Both are thin: the reasoning is deterministic application code behind tools.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +19,8 @@ class IntelligenceInput(BaseModel):
     min_units: int = Field(default=50, ge=1, le=100_000)
     # Or exactly these developments, whatever their size.
     development_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    # Which marketplaces to generate for: subcontract trades, material supply, equipment hire.
+    marketplaces: list[Literal["trade", "material", "equipment"]] = Field(default_factory=lambda: ["trade"], min_length=1)
     # Rank companies for the new opportunities straight away.
     then_match: bool = True
 
@@ -45,7 +48,7 @@ class MarketIntelligenceAgent(Agent[IntelligenceInput, IntelligenceOutput]):
     async def run(self, ctx: AgentContext, inputs: IntelligenceInput) -> IntelligenceOutput:
         made = await ctx.tool(
             "generate_opportunities", min_value=inputs.min_value, min_units=inputs.min_units,
-            development_ids=[str(i) for i in inputs.development_ids],
+            development_ids=[str(i) for i in inputs.development_ids], marketplaces=inputs.marketplaces,
         )
         out = IntelligenceOutput(**made)
         if inputs.then_match and (out.opportunities_created or inputs.development_ids):

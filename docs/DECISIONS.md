@@ -378,3 +378,25 @@ decisions get a new numbered section.
   supplier pages need the web app reachable from the internet.
 - **Not built:** file attachments (drawings, specifications, bid
   documents); addenda as versioned documents; multi-round bidding.
+
+## ADR 019 — Materials and equipment on the same engine
+
+- **Date:** 2026-11-30
+- **Status:** Accepted
+- **No fork.** Material supply and equipment hire are categories of type
+  `material` and `equipment`. Requirements, opportunities, the state
+  machine, matching, outreach and procurement are shared unchanged.
+  Matching keys a capability by `type:slug`, so "concrete" the trade and
+  "concrete" the material are distinct with different suppliers.
+- **Generation is opt-in per marketplace** (trades only by default), since
+  each large project adds about 9 material and 8 equipment opportunities
+  to its 17 trade ones.
+- **Values.** Material packages use a rule-of-thumb share of declared
+  project value, like trades. Equipment hire is never priced: rental
+  periods are unknown.
+- **Suppliers** come from non-construction public awards whose
+  description names a construction material or piece of equipment
+  (`ns_supply`). This is thin: about 105 vendors, concentrated in lumber,
+  mechanical equipment and generators, and a hit only shows the vendor
+  was once paid for something described that way. Several material
+  categories have no known supplier at all.

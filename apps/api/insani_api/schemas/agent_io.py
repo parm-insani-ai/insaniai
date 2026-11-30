@@ -103,6 +103,9 @@ class CompanyRecord(BaseModel):
     legal_name: str
     operating_name: Optional[str] = None
     trades: list[str] = Field(default_factory=list)
+    # Material and equipment category slugs the company supplies or rents.
+    materials: list[str] = Field(default_factory=list)
+    equipment: list[str] = Field(default_factory=list)
     website: Optional[str] = None
     city: Optional[str] = None
     province: Optional[str] = None

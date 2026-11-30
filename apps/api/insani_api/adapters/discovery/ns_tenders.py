@@ -263,3 +263,101 @@ async def fetch_awards(vendor: str, limit: int = 30, client: httpx.AsyncClient |
         if owns:
             await client.aclose()
     return rows if isinstance(rows, list) else []
+
+
+# ── Material and equipment suppliers ─────────────────────────────────
+# Vendors that sold or rented these things to public bodies. A hit means
+# "this vendor was once paid for something described this way", so the
+# capability is stored as inferred. The wording is matched narrowly.
+SUPPLY_KEYWORDS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("material", "concrete"): ("ready mix", "ready-mix", "supply of concrete", "concrete supply"),
+    ("material", "steel"): ("rebar", "reinforcing steel", "steel supply", "supply of steel"),
+    ("material", "lumber"): ("lumber", "timber", "plywood"),
+    ("material", "electrical_supplies"): ("electrical supplies", "wire and cable", "light fixtures", "led fixtures"),
+    ("material", "mechanical_equipment"): ("boiler", "chiller", "air handling unit", "rooftop unit", "heat pump"),
+    ("material", "windows_doors"): ("supply of windows", "windows and doors", "door hardware", "supply of doors"),
+    ("material", "insulation"): ("insulation",),
+    ("material", "plumbing_supplies"): ("plumbing supplies", "pipe and fittings", "water heater"),
+    ("material", "roofing_materials"): ("roofing material", "shingles", "roofing membrane"),
+    ("material", "drywall"): ("drywall", "gypsum"),
+    ("equipment", "excavators"): ("excavator",),
+    ("equipment", "skid_steers"): ("skid steer", "skid-steer"),
+    ("equipment", "cranes"): ("crane rental", "crane service", "mobile crane"),
+    ("equipment", "scissor_lifts"): ("scissor lift",),
+    ("equipment", "boom_lifts"): ("boom lift", "aerial lift", "man lift"),
+    ("equipment", "generators"): ("generator",),
+    ("equipment", "compactors"): ("compactor", "roller"),
+    ("equipment", "forklifts"): ("forklift", "lift truck"),
+    ("equipment", "temporary_site_infrastructure"): ("portable toilet", "temporary fencing", "site trailer", "scaffold"),
+}
+
+
+def aggregate_suppliers(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """One record per vendor whose awards mention a material or equipment keyword."""
+    groups: dict[str, list[tuple[dict[str, Any], set[tuple[str, str]]]]] = defaultdict(list)
+    skipped: set[str] = set()
+    for row in rows:
+        text = (row.get("tender_description") or "").lower()
+        hits = {key for key, words in SUPPLY_KEYWORDS.items() if any(w in text for w in words)}
+        vendor = (row.get("vendor") or "").strip()
+        if not hits or not vendor:
+            continue
+        name = business_name(vendor)
+        if name is None or not _key(name):
+            skipped.add(vendor.lower())
+            continue
+        groups[_key(name)].append(({**row, "vendor": name}, hits))
+
+    records = []
+    for awards in groups.values():
+        name = Counter(a["vendor"].strip() for a, _ in awards).most_common(1)[0][0]
+        found = Counter(k for _, hits in awards for k in hits)
+        last = max((a.get("awarded_date") or "")[:10] for a, _ in awards)
+        records.append({
+            "legal_name": name[:500],
+            "materials": sorted(slug for (kind, slug) in found if kind == "material"),
+            "equipment": sorted(slug for (kind, slug) in found if kind == "equipment"),
+            "confidence": "reported",
+            "field_confidence": {"materials": "inferred", "equipment": "inferred"},
+            "country": None,
+            "extra_facts": {"public_supply_awards": len(awards), "last_public_supply_award": last or None},
+            "extra_confidence": "verified",
+            "sources": [{
+                "url": f"{DATASET_URL}?construction=N&vendor={quote(name)}",
+                "publisher": f"{PUBLISHER} ({LICENCE_NAME})",
+                "snippet": f"{len(awards)} public supply award(s) mentioning construction materials or equipment"[:500],
+            }],
+        })
+    records.sort(key=lambda r: -r["extra_facts"]["public_supply_awards"])
+    return records, len(skipped)
+
+
+async def fetch_suppliers(since_years: int = 5, client: httpx.AsyncClient | None = None) -> tuple[list[dict[str, Any]], int]:
+    since = (datetime.now(timezone.utc) - timedelta(days=365 * since_years)).strftime("%Y-%m-%d")
+    owns = client is None
+    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "insani-api/0.2"})
+    rows: list[dict[str, Any]] = []
+    try:
+        offset = 0
+        while offset < MAX_ROWS:
+            try:
+                resp = await client.get(DATASET_URL, params={
+                    "$select": "vendor,tender_description,awarded_date,entity",
+                    "$where": f"construction='N' AND awarded_date > '{since}'",
+                    "$order": ":id", "$limit": PAGE_SIZE, "$offset": offset,
+                })
+                resp.raise_for_status()
+                page = resp.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                raise SourceUnavailable(f"Nova Scotia open data request failed: {exc}") from exc
+            if not isinstance(page, list):
+                raise SourceUnavailable(f"Nova Scotia open data error: {str(page)[:200]}")
+            rows.extend(page)
+            if len(page) < PAGE_SIZE:
+                break
+            offset += PAGE_SIZE
+            await asyncio.sleep(0.5)
+    finally:
+        if owns:
+            await client.aclose()
+    return aggregate_suppliers(rows)

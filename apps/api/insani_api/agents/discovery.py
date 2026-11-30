@@ -25,8 +25,8 @@ class DiscoveryInput(BaseModel):
             "mock",
             # developments (Halifax Open Data)
             "hrm_all", "hrm_permits", "hrm_planning", "hrm_subdivisions", "hrm_land_use",
-            # businesses (Nova Scotia Open Data)
-            "ns_tenders",
+            # businesses (Nova Scotia Open Data): construction contractors; material and equipment suppliers
+            "ns_tenders", "ns_supply",
         ]
         | None
     ) = None

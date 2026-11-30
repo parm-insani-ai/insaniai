@@ -77,14 +77,12 @@ Exit: no outbound message leaves the system without an approval record.
 - [x] Fee agreement and earned / invoiced / collected tracking
 - [x] Revenue page with three separate totals
 
-## Phase 7 — Marketplace expansion
+## Phase 7 — Marketplace expansion (complete; supplier data is thin)
 
-Activate materials procurement and equipment rentals as additional
-categories on the **same** engine. Only category trees, matching
-features, and UI filters change.
-
-Exit: all three marketplaces list opportunities in one Command Center,
-filterable by marketplace.
+- [x] Material and equipment packages inferred per development
+- [x] Subcontracting, Materials and Equipment views of one command centre
+- [x] Supplier source from public supply awards (ADR 019)
+- [ ] A real supplier directory for materials and equipment hire
 
 ## Phase 8 — Production readiness
 

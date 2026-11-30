@@ -269,11 +269,25 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
       the operator names
 - [ ] One round of bidding only; no addenda, no re-bid
 
-## Phase 7 — Marketplace expansion (next)
+## Phase 7 — Marketplace expansion (complete)
 
-- [ ] Materials and equipment opportunities on the same engine
+### Verified by automated tests (83 tests total)
 
-Phase 8 is summarised in `docs/ROADMAP.md`.
+- [x] Material and equipment package rules; equipment is never priced
+- [x] Supplier aggregation from public supply awards
+- [x] One API and one state machine for all three marketplaces; the
+      trade and the material of the same name stay separate
+
+### Verified by running it (full dataset, live source, browser)
+
+- [x] 105 suppliers ingested live; 3,158 material and equipment
+      opportunities generated and ranked; three marketplace views
+
+### Known gaps
+
+- [ ] Supplier coverage is thin and several material categories have no
+      known supplier (drywall, roofing materials)
+- [ ] Equipment hire has no quantities, durations or values
 
 ## Legacy retirement
 

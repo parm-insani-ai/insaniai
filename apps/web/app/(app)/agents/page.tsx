@@ -43,6 +43,7 @@ export default function AgentsPage() {
   const [bizSource, setBizSource] = useState("ns_tenders");
   const [batch, setBatch] = useState("10");
   const [oppMinValue, setOppMinValue] = useState("10000000");
+  const [markets, setMarkets] = useState<string[]>(["trade"]);
   const [minValue, setMinValue] = useState("1000000");
 
   async function act(path: string, body: unknown = {}) {
@@ -109,6 +110,7 @@ export default function AgentsPage() {
                 <span className="label">Source</span>
                 <select className="input" value={bizSource} onChange={(e) => setBizSource(e.target.value)}>
                   <option value="ns_tenders">NS public construction tender winners (live)</option>
+                  <option value="ns_supply">NS material and equipment suppliers (live)</option>
                   <option value="mock">Mock data</option>
                 </select>
                 <span className="mt-1 block text-xs text-ink-faint">
@@ -126,18 +128,32 @@ export default function AgentsPage() {
               <p className="mt-3 text-xs text-ink-faint">Start this from a closed request on the Procurement page.</p>
             )}
             {a.name === "market_intelligence" && (
-              <label className="mt-3 block">
-                <span className="label">Projects worth at least ($)</span>
+              <div className="mt-3">
+                <label className="label" htmlFor="opp-min-value">Projects worth at least ($)</label>
                 <input
+                  id="opp-min-value"
                   className="input"
                   inputMode="numeric"
                   value={oppMinValue}
                   onChange={(e) => setOppMinValue(e.target.value.replace(/[^0-9]/g, ""))}
                 />
-                <span className="mt-1 block text-xs text-ink-faint">
-                  Projects of 50+ units are included too. Each one becomes about 17 trade opportunities.
+                <span className="mt-1 block text-xs text-ink-faint">Projects of 50+ units are included too.</span>
+                <span className="mt-2 flex flex-wrap gap-3 text-sm">
+                  {[["trade", "Subcontract trades"], ["material", "Materials"], ["equipment", "Equipment hire"]].map(([k, label]) => (
+                    <label key={k} className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={markets.includes(k)}
+                        onChange={(e) => setMarkets(e.target.checked ? [...markets, k] : markets.filter((m) => m !== k))}
+                      />
+                      {label}
+                    </label>
+                  ))}
                 </span>
-              </label>
+                <span className="mt-1 block text-xs text-ink-faint">
+                  Per project: about 17 trade, 9 material and 8 equipment opportunities.
+                </span>
+              </div>
             )}
             {a.name === "research_companies" && (
               <div className="mt-3">
@@ -174,7 +190,7 @@ export default function AgentsPage() {
                       : a.name === "discovery_biz"
                         ? { source: bizSource }
                         : a.name === "market_intelligence"
-                          ? { min_value: Number(oppMinValue) || 0 }
+                          ? { min_value: Number(oppMinValue) || 0, marketplaces: markets.length ? markets : ["trade"] }
                           : a.name === "research_companies"
                           ? { limit: Math.min(100, Math.max(1, Number(batch) || 10)) }
                           : {},

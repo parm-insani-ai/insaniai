@@ -40,6 +40,22 @@ _LOW_RISE = {
     "plumbing": 6, "hvac": 6, "drywall": 6, "insulation": 3, "flooring": 4, "painting": 2, "landscaping": 2,
 }
 _SUBDIVISION = {"excavation": None, "paving": None, "concrete": None, "electrical": None, "landscaping": None}
+# Materials: share of construction cost that is the material itself (rule of thumb).
+_MATERIALS_BUILDING = {
+    "concrete": 5, "steel": 4, "electrical_supplies": 4, "mechanical_equipment": 5, "windows_doors": 4,
+    "insulation": 1, "plumbing_supplies": 2, "roofing_materials": 1, "drywall": 2,
+}
+_MATERIALS_LOW_RISE = {"concrete": 4, "lumber": 8, "windows_doors": 4, "insulation": 2, "roofing_materials": 2,
+                       "drywall": 2, "electrical_supplies": 3, "plumbing_supplies": 3}
+_MATERIALS_SUBDIVISION = {"concrete": None}
+# Equipment: rental needs. No value is estimated; durations are unknown.
+_EQUIPMENT_BUILDING = ("excavators", "scissor_lifts", "boom_lifts", "generators", "compactors", "forklifts",
+                       "temporary_site_infrastructure")
+_EQUIPMENT_SITE = ("excavators", "skid_steers", "compactors", "temporary_site_infrastructure")
+CRANE_FROM_STOREYS = 6
+MARKETPLACES = ("trade", "material", "equipment")
+_NOUN = {"trade": "work", "material": "as a material", "equipment": "on hire"}
+
 # A general contractor is usually in place once a permit is issued.
 _GC_STILL_OPEN = {"planned", "applied", "approved"}
 VALUE_SPREAD = (Decimal("0.6"), Decimal("1.4"))
@@ -55,9 +71,10 @@ class Package:
     slug: str
     share: float | None
     basis: str
+    kind: str = "trade"  # trade | material | equipment
 
 
-def infer_packages(dev: Development) -> tuple[list[Package], str]:
+def infer_packages(dev: Development, marketplaces: tuple[str, ...] = ("trade",)) -> tuple[list[Package], str]:
     """(packages, reason nothing was inferred). Pure function of the development row."""
     kind = dev.development_type or ""
     floors, units = dev.floors or 0, dev.residential_units or 0
@@ -74,11 +91,24 @@ def infer_packages(dev: Development) -> tuple[list[Package], str]:
     value = float(dev.estimated_project_value_high or 0)
     if kind in ("residential", "mixed_use") and value / max(units, 1) > MAX_PLAUSIBLE_VALUE_PER_UNIT and floors < 4:
         return [], "declared value implausible"
-    packages = [
-        Package(slug, share, shape)
-        for slug, share in table.items()
-        if slug != "general_contracting" or dev.status in _GC_STILL_OPEN
-    ]
+    packages: list[Package] = []
+    if "trade" in marketplaces:
+        packages += [
+            Package(slug, share, shape)
+            for slug, share in table.items()
+            if slug != "general_contracting" or dev.status in _GC_STILL_OPEN
+        ]
+    if "material" in marketplaces:
+        materials = (
+            _MATERIALS_SUBDIVISION if kind == "subdivision"
+            else _MATERIALS_LOW_RISE if table is _LOW_RISE else _MATERIALS_BUILDING
+        )
+        packages += [Package(slug, share, shape, "material") for slug, share in materials.items()]
+    if "equipment" in marketplaces:
+        equipment = list(_EQUIPMENT_SITE if kind == "subdivision" or table is _LOW_RISE else _EQUIPMENT_BUILDING)
+        if floors >= CRANE_FROM_STOREYS:
+            equipment.append("cranes")
+        packages += [Package(slug, None, shape, "equipment") for slug in equipment]
     return packages, ""
 
 
@@ -89,6 +119,7 @@ async def generate(
     min_value: int = 10_000_000,
     min_units: int = 50,
     development_ids: list[uuid.UUID] | None = None,
+    marketplaces: tuple[str, ...] = ("trade",),
     agent_run_id: uuid.UUID | None = None,
 ) -> dict[str, int]:
     """Create inferred requirements and their opportunities. Safe to re-run."""
@@ -104,16 +135,11 @@ async def generate(
             Development.name.not_like("MOCK%"),
         )
     devs = (await db.execute(stmt.order_by(Development.created_at, Development.id))).scalars().all()
-    categories = {
-        c.slug: c
-        for c in (
-            await db.execute(select(MarketplaceCategory).where(MarketplaceCategory.category_type == "trade"))
-        ).scalars()
-    }
+    categories = {(c.category_type, c.slug): c for c in (await db.execute(select(MarketplaceCategory))).scalars()}
     out = {"developments": len(devs), "skipped_unknown_type": 0, "skipped_implausible_value": 0, "requirements_created": 0,
            "opportunities_created": 0, "already_existed": 0}
     for dev in devs:
-        packages, reason = infer_packages(dev)
+        packages, reason = infer_packages(dev, marketplaces)
         if reason:
             out["skipped_implausible_value" if "implausible" in reason else "skipped_unknown_type"] += 1
             continue
@@ -126,14 +152,18 @@ async def generate(
         )
         value = dev.estimated_project_value_high
         for pkg in packages:
-            cat = categories.get(pkg.slug)
+            cat = categories.get((pkg.kind, pkg.slug))
             if cat is None:
                 continue
             if cat.id in existing:
                 out["already_existed"] += 1
                 continue
             low = high = None
-            sizing = "No package value is estimated because the project has no declared value."
+            sizing = (
+                "No value is estimated for equipment hire; rental periods are not known."
+                if pkg.kind == "equipment"
+                else "No package value is estimated because the project has no declared value."
+            )
             if value is not None and pkg.share is not None:
                 base = Decimal(value) * Decimal(str(pkg.share)) / 100
                 low, high = (base * VALUE_SPREAD[0]).quantize(Decimal("1")), (base * VALUE_SPREAD[1]).quantize(Decimal("1"))
@@ -141,14 +171,15 @@ async def generate(
                     f"Package value is a rule-of-thumb {pkg.share:g}% of the applicant's declared project value "
                     f"(${value:,.0f}), ±40%. Do not use in external communication."
                 )
-            title = f"{cat.name} — {dev.name}"[:500]
+            label = {"trade": cat.name, "material": f"{cat.name} (materials)", "equipment": f"{cat.name} (hire)"}[pkg.kind]
+            title = f"{label} — {dev.name}"[:500]
             requirement = ProcurementRequirement(
                 development_id=dev.id,
                 marketplace_category_id=cat.id,
                 title=title,
                 description=(
                     f"Inferred, not confirmed by the buyer. Basis: the municipal record describes {pkg.basis}; "
-                    f"projects of that kind normally need {cat.name.lower()}. {sizing}"
+                    f"projects of that kind normally need {cat.name.lower()} {_NOUN[pkg.kind]}. {sizing}"
                 ),
                 requirement_tier="inferred",
                 estimated_value_low=low,
@@ -165,7 +196,7 @@ async def generate(
             db.add(
                 AuditLog(
                     organization_id=organization_id, action="opportunity.generated", entity_type="opportunity",
-                    entity_id=opp.id, after_json={"development_id": str(dev.id), "trade": pkg.slug,
+                    entity_id=opp.id, after_json={"development_id": str(dev.id), "category": f"{pkg.kind}:{pkg.slug}",
                                                   "agent_run_id": str(agent_run_id) if agent_run_id else None},
                 )
             )

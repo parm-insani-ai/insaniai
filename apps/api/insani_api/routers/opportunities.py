@@ -73,6 +73,7 @@ async def _rows(db: AsyncSession, records) -> list[OpportunityRow]:
         OpportunityRow(
             **{c.name: getattr(opp, c.name) for c in Opportunity.__table__.columns if c.name != "organization_id"},
             development_id=dev.id, development_name=dev.name, trade_slug=cat.slug, trade_name=cat.name,
+            marketplace=cat.category_type,
             requirement_tier=req.requirement_tier, estimated_value_low=req.estimated_value_low,
             estimated_value_high=req.estimated_value_high, match_count=counts.get(opp.id, 0),
             top_match_name=top.get(opp.id, (None, None))[0], top_match_score=top.get(opp.id, (None, None))[1],
@@ -85,6 +86,7 @@ async def _rows(db: AsyncSession, records) -> list[OpportunityRow]:
 async def list_opportunities(
     stage: str | None = Query(None, max_length=64),
     trade: str | None = Query(None, max_length=100),
+    marketplace: Literal["trade", "material", "equipment"] | None = None,
     development_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
     order: Literal["value", "recent"] = "value",
@@ -98,6 +100,8 @@ async def list_opportunities(
         stmt = stmt.where(Opportunity.stage == stage)
     if trade:
         stmt = stmt.where(MarketplaceCategory.slug == trade)
+    if marketplace:
+        stmt = stmt.where(MarketplaceCategory.category_type == marketplace)
     if development_id:
         stmt = stmt.where(Development.id == development_id)
     if q:
@@ -114,12 +118,15 @@ async def list_opportunities(
 @router.get("/opportunity-stages", response_model=list[StageCount])
 async def stage_counts(
     trade: str | None = Query(None, max_length=100),
+    marketplace: Literal["trade", "material", "equipment"] | None = None,
     p: Principal = Depends(current_principal),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = _base(p).with_only_columns(Opportunity.stage, func.count()).group_by(Opportunity.stage)
     if trade:
         stmt = stmt.where(MarketplaceCategory.slug == trade)
+    if marketplace:
+        stmt = stmt.where(MarketplaceCategory.category_type == marketplace)
     counts = dict((await db.execute(stmt)).all())
     return [StageCount(stage=s.value, count=counts.get(s.value, 0)) for s in OpportunityStage]
 
@@ -164,48 +171,45 @@ async def opportunity_detail(
 
 @router.get("/market/trades", response_model=list[TradeMarket])
 async def market_by_trade(p: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
-    """Demand (inferred packages) against supply (known companies), per trade."""
+    """Demand (inferred packages) against supply (known companies), per category in every marketplace."""
     demand = {
-        slug: (n, low or 0, high or 0)
-        for slug, n, low, high in await db.execute(
+        cat_id: (n, low or 0, high or 0)
+        for cat_id, n, low, high in await db.execute(
             _base(p)
             .with_only_columns(
-                MarketplaceCategory.slug, func.count(),
+                MarketplaceCategory.id, func.count(),
                 func.sum(ProcurementRequirement.estimated_value_low),
                 func.sum(ProcurementRequirement.estimated_value_high),
             )
             .where(Opportunity.stage.not_in(("on_hold", "disqualified", "lost", "cancelled", "expired")))
-            .group_by(MarketplaceCategory.slug)
+            .group_by(MarketplaceCategory.id)
         )
     }
     supply = {
-        slug: (n, researched)
-        for slug, n, researched in await db.execute(
+        cat_id: (n, researched)
+        for cat_id, n, researched in await db.execute(
             select(
-                MarketplaceCategory.slug, func.count(),
+                CompanyCapability.category_id, func.count(),
                 func.count().filter(Company.research_status == "researched"),
             )
-            .join(CompanyCapability, CompanyCapability.category_id == MarketplaceCategory.id)
             .join(Company, Company.id == CompanyCapability.company_id)
             .where(Company.organization_id == p.organization_id,
                    Company.participation_status.not_in(matching_service.EXCLUDED_STATUSES))
-            .group_by(MarketplaceCategory.slug)
+            .group_by(CompanyCapability.category_id)
         )
     }
-    trades = (
-        await db.execute(
-            select(MarketplaceCategory).where(MarketplaceCategory.category_type == "trade").order_by(MarketplaceCategory.name)
-        )
-    ).scalars().all()
+    cats = (await db.execute(select(MarketplaceCategory).order_by(MarketplaceCategory.name))).scalars().all()
     rows = [
         TradeMarket(
-            trade_slug=t.slug, trade_name=t.name, opportunities=demand.get(t.slug, (0, 0, 0))[0],
-            estimated_value_low=demand.get(t.slug, (0, 0, 0))[1], estimated_value_high=demand.get(t.slug, (0, 0, 0))[2],
-            companies=supply.get(t.slug, (0, 0))[0], companies_researched=supply.get(t.slug, (0, 0))[1],
+            marketplace=c.category_type, trade_slug=c.slug, trade_name=c.name,
+            opportunities=demand.get(c.id, (0, 0, 0))[0],
+            estimated_value_low=demand.get(c.id, (0, 0, 0))[1], estimated_value_high=demand.get(c.id, (0, 0, 0))[2],
+            companies=supply.get(c.id, (0, 0))[0], companies_researched=supply.get(c.id, (0, 0))[1],
         )
-        for t in trades
+        for c in cats
     ]
-    return sorted(rows, key=lambda r: (-r.estimated_value_high, r.trade_name))
+    order = {"trade": 0, "material": 1, "equipment": 2}
+    return sorted(rows, key=lambda r: (order.get(r.marketplace, 9), -r.estimated_value_high, -r.opportunities, r.trade_name))
 
 
 async def _enqueue(db: AsyncSession, p: Principal, agent: str, inputs: dict) -> dict[str, str]:

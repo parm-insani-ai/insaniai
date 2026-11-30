@@ -249,6 +249,8 @@ class OpportunityRow(OpportunityOut):
     development_name: str
     trade_slug: str
     trade_name: str
+    # trade (subcontracting) | material | equipment
+    marketplace: str = "trade"
     requirement_tier: str
     estimated_value_low: Optional[Decimal] = None
     estimated_value_high: Optional[Decimal] = None
@@ -283,6 +285,7 @@ class OpportunityDetail(OpportunityRow):
 
 
 class TradeMarket(BaseModel):
+    marketplace: str = "trade"
     trade_slug: str
     trade_name: str
     opportunities: int

@@ -144,6 +144,10 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
                 "skipped": skipped,
                 "skipped_reason": "Vendor name may be a private individual or a placeholder",
             }
+        if src == "ns_supply":
+            records, skipped = await ns_tenders.fetch_suppliers(since_years=since_years)
+            return {"source": src, "records": records, "skipped": skipped,
+                    "skipped_reason": "Vendor name may be a private individual or a placeholder"}
         # Never fall back to mock data when something else was asked for.
         raise LiveAdapterNotConfigured(f"No business source named '{src}'")
 
@@ -222,12 +226,14 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         return stats
 
     async def generate_opportunities(
-        min_value: int = 10_000_000, min_units: int = 50, development_ids: list[str] | None = None
+        min_value: int = 10_000_000, min_units: int = 50, development_ids: list[str] | None = None,
+        marketplaces: list[str] | None = None,
     ) -> dict:
         await ingest_service.ensure_categories(db)
         return await intelligence_service.generate(
             db, run.organization_id, min_value=min_value, min_units=min_units,
-            development_ids=[uuid.UUID(i) for i in development_ids or []], agent_run_id=run.id,
+            development_ids=[uuid.UUID(i) for i in development_ids or []],
+            marketplaces=tuple(marketplaces or ("trade",)), agent_run_id=run.id,
         )
 
     async def match_opportunities(opportunity_ids: list[str] | None = None) -> dict:

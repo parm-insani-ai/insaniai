@@ -85,7 +85,7 @@ def score(
     notes: list[str] = []
     missing: list[str] = []
 
-    tier = company.trades.get(trade)
+    tier = company.trades.get(trade)  # `trade` is a "type:slug" key, e.g. "trade:electrical", "material:lumber"
     f["scope"] = {"verified": 1.0, "reported": 0.8, "inferred": 0.5}.get(tier or "")
     notes.append({"verified": "trade confirmed by an operator", "reported": "trade stated on a company page",
                   "inferred": "trade only inferred from its name or tenders"}.get(tier or "", ""))
@@ -115,7 +115,7 @@ def score(
 
     if company.awards:
         f["experience"] = min(1.0, math.log10(1 + company.awards) / 2)  # ~100 awards = full marks
-        notes.append(f"{company.awards} public construction award(s) on record")
+        notes.append(f"{company.awards} public award(s) on record")
     else:
         f["experience"] = None
         missing.append("No public award history")
@@ -163,14 +163,15 @@ async def load_company_facts(db: AsyncSession, organization_id: uuid.UUID) -> di
     }
     # What we hold per trade: capability rows say *which* trades, evidence says *how well known*.
     capability = defaultdict(dict)
-    for company_id, slug, verified in await db.execute(
-        select(CompanyCapability.company_id, MarketplaceCategory.slug, CompanyCapability.verified)
+    for company_id, kind, slug, verified in await db.execute(
+        select(CompanyCapability.company_id, MarketplaceCategory.category_type, MarketplaceCategory.slug,
+               CompanyCapability.verified)
         .join(MarketplaceCategory, MarketplaceCategory.id == CompanyCapability.category_id)
-        .where(MarketplaceCategory.category_type == "trade")
     ):
-        capability[company_id][slug] = "verified" if verified else "inferred"
-    wanted = ("public_construction_awards", "public_construction_award_total_cad",
-              "last_public_construction_award", "awarding_bodies", "certifications", "trades")
+        capability[company_id][f"{kind}:{slug}"] = "verified" if verified else "inferred"
+    wanted = ("public_construction_awards", "public_construction_award_total_cad", "public_supply_awards",
+              "last_public_construction_award", "last_public_supply_award", "awarding_bodies",
+              "certifications", "trades")
     for entity_id, name, value, tier in await db.execute(
         select(Evidence.entity_id, Evidence.field_name, Evidence.extracted_value, Evidence.confidence).where(
             Evidence.entity_type == "company", Evidence.field_name.in_(wanted)
@@ -180,20 +181,20 @@ async def load_company_facts(db: AsyncSession, organization_id: uuid.UUID) -> di
         if c is None:
             continue
         try:
-            if name == "public_construction_awards":
+            if name in ("public_construction_awards", "public_supply_awards"):
                 c.awards = max(c.awards or 0, int(value))
             elif name == "public_construction_award_total_cad":
                 c.award_total = max(c.award_total or 0.0, float(value))
-            elif name == "last_public_construction_award":
+            elif name in ("last_public_construction_award", "last_public_supply_award"):
                 c.last_award = max(c.last_award or date.min, date.fromisoformat(value[:10]))
             elif name == "awarding_bodies":
                 c.awarding_bodies = value
             elif name == "certifications":
                 c.certifications = value
             elif name == "trades" and tier in ("reported", "verified", "confirmed"):
-                for slug in (s.strip() for s in value.split(",")):
-                    if capability[entity_id].get(slug) == "inferred":
-                        capability[entity_id][slug] = "reported"
+                for key in (f"trade:{s.strip()}" for s in value.split(",")):
+                    if capability[entity_id].get(key) == "inferred":
+                        capability[entity_id][key] = "reported"
         except ValueError:
             continue  # a malformed evidence value is ignored, not guessed at
     for company_id, trades in capability.items():
@@ -213,7 +214,7 @@ async def match(
     org = (await db.execute(select(Organization).where(Organization.id == organization_id))).scalar_one()
     weights = effective_weights(org.matching_weights)
     stmt = (
-        select(Opportunity, ProcurementRequirement, MarketplaceCategory.slug)
+        select(Opportunity, ProcurementRequirement, MarketplaceCategory.category_type + ":" + MarketplaceCategory.slug)
         .join(ProcurementRequirement, ProcurementRequirement.id == Opportunity.requirement_id)
         .join(MarketplaceCategory, MarketplaceCategory.id == ProcurementRequirement.marketplace_category_id)
         .where(Opportunity.organization_id == organization_id)

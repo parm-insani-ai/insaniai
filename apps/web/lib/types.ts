@@ -84,6 +84,7 @@ export type Opportunity = {
   development_name: string;
   trade_slug: string;
   trade_name: string;
+  marketplace: string;
   requirement_tier: string;
   estimated_value_low: string | null;
   estimated_value_high: string | null;
