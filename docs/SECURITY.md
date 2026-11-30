@@ -26,6 +26,13 @@ fetching are done by Anthropic's servers, not from this machine.
 The operator's browser additionally loads map tiles from
 `tile.openstreetmap.org`. No other outbound calls exist yet.
 
+## Public endpoint
+
+`/v1/public/unsubscribe` is the only unauthenticated route besides sign-in
+and setup. Its credential is a signed token naming one contact. It can
+only suppress that contact, returns the same page for valid and invalid
+tokens after submission, and exposes no data.
+
 ## Authorization
 
 - **Role-based access control.** Roles: `admin`, `operator`,

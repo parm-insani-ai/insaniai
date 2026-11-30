@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     research_refusal_fallback: bool = True
     research_max_seconds_per_run: int = 900
     research_concurrency: int = 3
+    # Draft outreach with the model when a key is configured; otherwise a fixed template is used.
+    outreach_draft_with_model: bool = True
 
     # Discovery adapters
     # Which adapter each discovery agent reads when a run does not name one.

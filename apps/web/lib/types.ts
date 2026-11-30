@@ -150,6 +150,8 @@ export type Approval = {
   status: string;
   expires_at: string;
   operator_note: string;
+  target_type: string;
+  target_id: string | null;
   created_at: string;
 };
 
@@ -178,4 +180,54 @@ export type ImportResult = {
   confidence: string;
   unknown_trades: string[];
   duplicates_flagged: number;
+};
+
+export type Contact = {
+  id: string;
+  company_id: string;
+  full_name: string;
+  role_title: string;
+  email: string;
+  phone: string;
+  source_url: string;
+  consent_status: string;
+  consent_basis: string;
+  consent_note: string;
+  consent_source_url: string;
+  consent_expires_at: string | null;
+  blocked_reason: string;
+};
+
+export type Communication = {
+  id: string;
+  opportunity_id: string;
+  opportunity_title: string;
+  company_id: string | null;
+  company_name: string;
+  to_email: string;
+  purpose: string;
+  subject: string;
+  body: string;
+  full_text: string;
+  status: string;
+  drafted_by: string;
+  sent_method: string;
+  sent_at: string | null;
+  risk_flags: string[];
+  reply_outcome: string;
+  reply_note: string;
+  note: string;
+  created_at: string;
+};
+
+export type SenderProfile = {
+  legal_name: string;
+  mailing_address: string;
+  reply_email: string;
+  phone: string;
+  complete: boolean;
+  email_provider: string;
+  external_actions_enabled: boolean;
+  unsubscribe_link_public: boolean;
+  consent_bases: Record<string, string>;
 };

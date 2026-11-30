@@ -105,6 +105,12 @@ models validated against the schemas in `packages/agent-schemas`.
 - **Approval gate:** every draft lands as an `approval_requests` row.
   Sending happens only after operator approval **and** adapter
   dispatch.
+- **Implemented so far (ADR 017):** supplier-direction drafts for the
+  top-ranked companies of one opportunity; consent and suppression
+  enforced by the drafting tool; no provider, so approved messages are
+  sent by the operator. Buyer-direction drafts work through the API
+  (`purpose: buyer_verification`) but have no screen, and developers'
+  contacts are not known from permit data.
 
 ## Agent 07 — Procurement
 

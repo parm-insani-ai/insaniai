@@ -263,6 +263,9 @@ async def approve(
         await action_executor.execute(db, req)
     except (action_executor.NoHandler, action_executor.ExternalActionsDisabled) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+    except action_executor.ActionRefused as exc:
+        # Raised before anything was sent; the rollback leaves the request pending.
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
     except approval_service.ApprovalExpired as exc:
         await db.commit()  # persist the `expired` status
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc))

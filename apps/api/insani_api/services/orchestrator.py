@@ -33,6 +33,7 @@ from insani_api.agents.diagnostic import DiagnosticAgent
 from insani_api.adapters.llm import company_research
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
 from insani_api.agents.opportunities import MarketIntelligenceAgent, OpportunityMatchingAgent
+from insani_api.agents.outreach import BusinessDevelopmentAgent
 from insani_api.agents.research import CompanyResearchAgent
 from insani_api.core.config import settings
 from insani_api.core.logging import logger
@@ -41,8 +42,10 @@ from insani_api.models import (
     AgentRunStatus,
     AuditLog,
     Company,
+    Contact,
     Evidence,
     MarketplaceCategory,
+    OpportunityMatch,
     Organization,
 )
 from insani_api.services import (
@@ -50,6 +53,7 @@ from insani_api.services import (
     ingest_service,
     intelligence_service,
     matching_service,
+    outreach_service,
     research_service,
     resolution_service,
 )
@@ -65,6 +69,7 @@ AGENTS: dict[str, Agent] = {
         CompanyResearchAgent(),
         MarketIntelligenceAgent(),
         OpportunityMatchingAgent(),
+        BusinessDevelopmentAgent(),
         DiagnosticAgent(),
     )
 }
@@ -75,6 +80,7 @@ AGENT_DESCRIPTIONS = {
     "research_companies": "Company Research — looks each company up on the web with Claude and stores only facts that carry a source page",
     "market_intelligence": "Market Intelligence (Agents 03 and 05) — infers the trade packages each large development will need and opens an opportunity for each. Inferences, never tenders",
     "opportunity_matching": "Opportunity Matching (Agent 04) — ranks companies for each open opportunity using the weights in Settings",
+    "business_development": "Business Development (Agent 06) — drafts outreach to the top-ranked companies for an opportunity. Refuses contacts without recorded consent; every draft waits in Approvals",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -224,6 +230,42 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
             db, run.organization_id, opportunity_ids=[uuid.UUID(i) for i in opportunity_ids or []]
         )
 
+    async def outreach_candidates(opportunity_id: str, top_n: int = 3) -> list[dict]:
+        """The top-ranked companies for an opportunity, each with its contacts and whether they may be emailed."""
+        ranked = (
+            await db.execute(
+                select(Company)
+                .join(OpportunityMatch, OpportunityMatch.company_id == Company.id)
+                .where(OpportunityMatch.opportunity_id == uuid.UUID(opportunity_id),
+                       Company.organization_id == run.organization_id)
+                .order_by(OpportunityMatch.score.desc(), Company.legal_name)
+                .limit(top_n)
+            )
+        ).scalars().all()
+        out = []
+        for company in ranked:
+            await outreach_service.sync_public_mailbox(db, company)
+            contacts = (
+                await db.execute(select(Contact).where(Contact.company_id == company.id).order_by(Contact.created_at))
+            ).scalars().all()
+            out.append({
+                "company": company.legal_name,
+                "contacts": [
+                    {"id": str(c.id), "blocked_reason": await outreach_service.eligibility(db, c, company) or ""}
+                    for c in contacts
+                ],
+            })
+        return out
+
+    async def draft_outreach(opportunity_id: str, contact_id: str) -> dict:
+        try:
+            comm, note = await outreach_service.create_draft(
+                db, run.organization_id, opportunity_id=uuid.UUID(opportunity_id), contact_id=uuid.UUID(contact_id)
+            )
+        except outreach_service.OutreachRefused as exc:
+            return {"drafted": False, "reason": str(exc)}
+        return {"drafted": True, "communication_id": str(comm.id), "drafted_by": comm.drafted_by, "note": note}
+
     async def scan_duplicates() -> int:
         return await resolution_service.scan(db, run.organization_id)
 
@@ -268,6 +310,8 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         "upsert_company": upsert_company,
         "propose_action": propose_action,
         "scan_duplicates": scan_duplicates,
+        "outreach_candidates": outreach_candidates,
+        "draft_outreach": draft_outreach,
         "generate_opportunities": generate_opportunities,
         "match_opportunities": match_opportunities,
         "companies_to_research": companies_to_research,

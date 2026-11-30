@@ -51,11 +51,15 @@ Exit: agents ingest without duplicates; every fact has evidence.
 
 Exit: discovered developments produce ranked matches with evidence.
 
-## Phase 4 — Commercial activation
+## Phase 4 — Commercial activation (complete, without system sending)
 
-- Business Development Agent with consent + approval gates
-- Communication drafts, inbound reply handling
-- Approval center (first consequential external action surface)
+- [x] Contacts and consent records; suppression and unsubscribe
+- [x] Business Development agent drafting behind consent and approval
+- [x] Outreach list with manual send record and reply logging
+- [ ] An email provider (needs a provider account and the operator's
+      CASL decision; `EXTERNAL_ACTIONS_ENABLED` stays false until then)
+- [ ] Inbound reply handling from a mailbox
+- [ ] Buyer-side outreach screen and developer contacts
 
 Exit: no outbound message leaves the system without an approval record.
 

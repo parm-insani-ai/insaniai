@@ -6,6 +6,7 @@ import { csvToCompanies, type CompanyRow } from "@/lib/csv";
 import type { Company, ImportResult, Page } from "@/lib/types";
 import { Badge, Drawer, Empty, ErrorNote, Field, PageHeader, Pager, human, when } from "@/components/ui";
 import { EvidenceList } from "@/components/EvidenceList";
+import { Contacts } from "@/components/Contacts";
 
 const STATUSES = ["discovered", "researched", "contacted", "interested", "qualified", "active_participant", "inactive", "do_not_contact"];
 
@@ -78,6 +79,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
             </div>
             {c.research_note && <p className="mt-2 text-xs text-ink-soft">{c.research_note}</p>}
           </div>
+          <Contacts companyId={c.id} />
           <EvidenceList entityType="company" entityId={c.id} />
         </>
       )}

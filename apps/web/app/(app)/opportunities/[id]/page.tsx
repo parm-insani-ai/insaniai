@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { post, useApi } from "@/lib/api";
-import type { Match, OpportunityDetail } from "@/lib/types";
+import { api, post, useApi } from "@/lib/api";
+import type { Communication, Contact, Match, OpportunityDetail } from "@/lib/types";
 import { Badge, Empty, ErrorNote, Field, human, money } from "@/components/ui";
 
 const pct = (v: string | number | null) => (v == null ? "—" : `${Math.round(Number(v) * 100)}`);
@@ -19,6 +19,24 @@ function Bar({ value }: { value: number | null }) {
 
 function MatchCard({ m, rank, d }: { m: Match; rank: number; d: OpportunityDetail }) {
   const [open, setOpen] = useState(rank === 1);
+  const [drafted, setDrafted] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  async function draftOutreach() {
+    setRefusal(null);
+    try {
+      const contacts = await api<Contact[]>(`/v1/companies/${m.company_id}/contacts`);
+      const usable = contacts.find((c) => !c.blocked_reason);
+      if (!usable) {
+        setRefusal(contacts[0]?.blocked_reason ?? "the company has no contact on record");
+        return;
+      }
+      const made = await post<Communication>(`/v1/opportunities/${d.id}/outreach`, { contact_id: usable.id });
+      setDrafted(made.note ? "Drafted (template) — see Approvals" : "Drafted — see Approvals");
+    } catch (e) {
+      setRefusal(e instanceof Error ? e.message.replace(/\.$/, "") : "the request failed");
+    }
+  }
   return (
     <div className="card p-4">
       <button className="flex w-full flex-wrap items-center justify-between gap-3 text-left" onClick={() => setOpen(!open)}>
@@ -48,11 +66,19 @@ function MatchCard({ m, rank, d }: { m: Match; rank: number; d: OpportunityDetai
               </div>
             ))}
           </div>
+          {refusal && (
+            <p className="mt-3 rounded-md bg-warn-tint px-3 py-2 text-xs text-warn">
+              No draft was created: {refusal}.{" "}
+              <Link href={`/companies?open=${m.company_id}`} className="underline">Open the company</Link> to add a contact
+              or record the basis for contacting it.
+            </p>
+          )}
           {m.missing.length > 0 && (
             <p className="mt-3 text-xs text-warn">Not known: {m.missing.join(" · ")}</p>
           )}
           <div className="mt-3 flex items-center gap-3 text-xs">
             <Link href={`/companies?open=${m.company_id}`} className="text-brand underline">Open company</Link>
+            <button className="btn" onClick={draftOutreach} disabled={!!drafted}>{drafted ?? "Draft outreach"}</button>
             {m.research_status ? <Badge value={m.research_status} /> : <span className="text-ink-faint">Not researched on the web yet</span>}
             {m.recommended_next_action && <span className="text-ink-soft">{m.recommended_next_action}</span>}
           </div>
@@ -120,12 +146,21 @@ export default function OpportunityPage() {
 
       <div className="mb-2 mt-8 flex items-center justify-between">
         <h2 className="text-sm font-semibold">Ranked companies ({d.matches.length})</h2>
-        <button
-          className="btn"
-          onClick={() => act(`/v1/opportunities/${d.id}/match`, undefined, "Re-ranking queued. Refresh in a few seconds.")}
-        >
-          Re-rank
-        </button>
+        <div className="flex gap-2">
+          <button
+            className="btn"
+            onClick={() => act("/v1/agent-runs", { agent: "business_development", inputs: { opportunity_id: d.id } },
+              "Drafting for the top 3 queued. Results appear on the Agents page; drafts go to Approvals.")}
+          >
+            Draft outreach to top 3
+          </button>
+          <button
+            className="btn"
+            onClick={() => act(`/v1/opportunities/${d.id}/match`, undefined, "Re-ranking queued. Refresh in a few seconds.")}
+          >
+            Re-rank
+          </button>
+        </div>
       </div>
       <div className="space-y-2">
         {d.matches.length === 0 && (

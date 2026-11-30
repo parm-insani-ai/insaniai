@@ -176,6 +176,18 @@ trusted extension, so the database owner can create it).
 - `opportunity_matches.features_json` — the six factor values behind a
   score (null = unknown), shown in the explanation.
 
+## Outreach columns
+
+- `organizations.sender_profile` — legal name, mailing address, reply
+  email, phone; required before any draft.
+- `consents.source_url`, `recorded_by_user_id`; `status` is granted or
+  suppressed; `basis` is express, existing_business_relationship or
+  conspicuous_publication.
+- `communications`: `organization_id`, `company_id`, `purpose`,
+  `to_email`, `drafted_by` (template | model), `sent_method`
+  (provider | manual), reply fields. Status: pending_approval, approved,
+  sent, rejected, withdrawn.
+
 ## Not yet used: PostGIS and pgvector
 
 The schema stores latitude/longitude as plain numerics and has no vector

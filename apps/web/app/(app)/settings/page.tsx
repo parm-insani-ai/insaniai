@@ -2,10 +2,63 @@
 
 import { useState, type FormEvent } from "react";
 import { api, patch, post, useApi } from "@/lib/api";
-import type { Overview, User, Weights } from "@/lib/types";
+import type { Overview, SenderProfile, User, Weights } from "@/lib/types";
 import { Badge, Empty, ErrorNote, Field, PageHeader, human } from "@/components/ui";
 
 const ROLES = ["admin", "operator", "business_dev", "procurement", "read_only"];
+
+function SenderEditor({ canEdit }: { canEdit: boolean }) {
+  const { data, error, reload } = useApi<SenderProfile>("/v1/settings/sender-profile");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  if (!data) return <ErrorNote message={error} />;
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    try {
+      await api("/v1/settings/sender-profile", { method: "PUT", body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))) });
+      setSaveError(null);
+      setSaved(true);
+      await reload();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save");
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="card p-4" key={JSON.stringify(data)}>
+      <ErrorNote message={saveError} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="block"><span className="label">Legal business name</span><input name="legal_name" className="input" defaultValue={data.legal_name} disabled={!canEdit} maxLength={255} /></label>
+        <label className="block"><span className="label">Reply email</span><input name="reply_email" type="email" className="input" defaultValue={data.reply_email} disabled={!canEdit} /></label>
+        <label className="block"><span className="label">Mailing address</span><input name="mailing_address" className="input" defaultValue={data.mailing_address} disabled={!canEdit} maxLength={500} /></label>
+        <label className="block"><span className="label">Phone (optional)</span><input name="phone" className="input" defaultValue={data.phone} disabled={!canEdit} maxLength={64} /></label>
+      </div>
+      <p className="mt-3 text-xs text-ink-faint">
+        Canadian anti-spam law requires every commercial email to say who sent it and give a mailing address, so
+        these are added to the end of every message. No outreach can be drafted until the first three are filled in.
+      </p>
+      <p className="mt-1 text-xs text-ink-faint">
+        Sending: {data.email_provider === "mock" || !data.external_actions_enabled
+          ? "the system does not send email. Approved messages are sent by you from your own email, then marked as sent."
+          : `enabled through ${data.email_provider}.`}
+      </p>
+      {!data.unsubscribe_link_public && (
+        <p className="mt-1 text-xs text-warn">
+          This server is not reachable from the internet, so messages offer unsubscribing by reply only (no
+          one-click link). You must act on any “unsubscribe” reply yourself: record it under Outreach.
+        </p>
+      )}
+      {canEdit && (
+        <div className="mt-3 flex items-center gap-2">
+          <button className="btn btn-primary">Save sender details</button>
+          {!data.complete && <span className="text-xs text-warn">Incomplete</span>}
+          {saved && data.complete && <span className="text-xs text-brand-dark">Saved</span>}
+        </div>
+      )}
+    </form>
+  );
+}
 
 function WeightsEditor({ canEdit }: { canEdit: boolean }) {
   const { data, error, reload } = useApi<Weights>("/v1/settings/matching-weights");
@@ -117,6 +170,9 @@ export default function SettingsPage() {
       <p className="mt-2 text-xs text-ink-faint">
         Defaults are set on the server (apps/api/.env). A discovery run can name its source on the Agents page.
       </p>
+
+      <h2 className="mb-2 mt-8 text-sm font-semibold">Outreach sender details</h2>
+      <SenderEditor canEdit={isAdmin} />
 
       <h2 className="mb-2 mt-8 text-sm font-semibold">Match ranking weights</h2>
       <WeightsEditor canEdit={isAdmin} />

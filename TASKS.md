@@ -185,14 +185,57 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [ ] Opportunities are not regenerated or closed when a project's
       status changes
 
-## Phase 4 — Commercial activation (next)
+## Phase 4 — Commercial activation (complete; the system itself sends nothing)
 
-- [ ] Contacts and consent records; CASL review before any real sending
-- [ ] Business Development agent drafting outreach, every message
-      behind the approval gate
-- [ ] Email adapter (still disabled by default) and inbound reply handling
+### Verified by automated tests (76 tests total)
 
-Phases 5–8 are summarised in `docs/ROADMAP.md`.
+- [x] Drafting is refused, leaving nothing behind, without sender
+      details, without a recorded basis, to a suppressed address, to a
+      do-not-contact company, or twice for the same contact
+- [x] Recording a basis needs explicit confirmation and something
+      checkable; a suppression cannot be overridden
+- [x] Every message carries the not-a-tender statement, sender identity
+      and address, and an unsubscribe route; edits cannot remove them;
+      risky wording is flagged; no dollar figure reaches the model
+- [x] Approval with no provider sends nothing; rejection is audited and
+      sends nothing; with a provider and external actions on, the
+      adapter receives the message with a correlation id
+- [x] Consent is re-checked at approval and at manual send
+- [x] Unsubscribe by link (no login) and by reply; pending messages to
+      that address are withdrawn; forged tokens do nothing
+- [x] Agent drafts only for contacts with consent and reports why others
+      were skipped; tenant and role checks
+
+### Verified by running it (full dataset, in a browser)
+
+- [x] Refusal with reason → sender details → add contact → record basis
+      → draft → edit and wording flags → approve → copy → mark sent →
+      record reply → recipient unsubscribes on the public page
+
+### Not verified / known gaps
+
+- [!] **AI drafting has not been run against the live API.** Tests use a
+      scripted model. Without a key, or on failure, the template is used.
+- [!] **No email provider exists.** The system cannot send. That is
+      deliberate until a provider is chosen and the CASL review is done.
+- [ ] The one-click unsubscribe link only appears once the API is hosted
+      at a public address; until then unsubscribe is by reply, and acting
+      on it depends on the operator recording it
+- [ ] Almost no company has a contact yet: research finds a general
+      mailbox for some; the rest need a contact added by hand
+- [ ] The basis for contact is whatever the operator asserts. Whether it
+      satisfies CASL is not checked by the system.
+- [ ] Replies are logged by hand; no mailbox is read
+- [ ] No screen for buyer-side (developer) outreach
+
+## Phase 5 — Procurement execution (next)
+
+- [ ] Procurement event and RFQ document for a verified opportunity
+- [ ] Buyer approval page by secure link
+- [ ] Supplier invitation links and bid submission without accounts
+- [ ] Bid confidentiality between suppliers
+
+Phases 6–8 are summarised in `docs/ROADMAP.md`.
 
 ## Legacy retirement
 

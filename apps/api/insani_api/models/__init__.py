@@ -183,6 +183,9 @@ class Organization(Base):
     agents_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     # Operator overrides for match scoring weights; {} = defaults (services/matching_service.py).
     matching_weights: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+    # Who outreach is from: legal_name, mailing_address, reply_email, phone. Required by
+    # CASL on every commercial message, so nothing can be drafted until it is filled in.
+    sender_profile: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
     users = relationship("User", back_populates="organization")
 
@@ -374,6 +377,11 @@ class Consent(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_note: Mapped[str] = mapped_column(Text, default="")
+    # Where the basis can be checked (e.g. the page publishing the address).
+    source_url: Mapped[str] = mapped_column(String(1024), default="", server_default="", nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -596,6 +604,24 @@ class Communication(Base):
     )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     external_message_id: Mapped[str] = mapped_column(String(255), default="")
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    company_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="SET NULL"), nullable=True
+    )
+    purpose: Mapped[str] = mapped_column(String(32), default="supplier_interest", server_default="supplier_interest", nullable=False)  # supplier_interest | buyer_verification
+    to_email: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
+    drafted_by: Mapped[str] = mapped_column(String(16), default="template", server_default="template", nullable=False)  # template | model
+    sent_method: Mapped[str] = mapped_column(String(16), default="", server_default="", nullable=False)  # provider | manual
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Outcome of the recipient's reply, logged by an operator.
+    reply_outcome: Mapped[str] = mapped_column(String(32), default="", server_default="", nullable=False)  # interested | not_interested | unsubscribe | other
+    reply_note: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     opportunity = relationship("Opportunity", back_populates="communications")
 

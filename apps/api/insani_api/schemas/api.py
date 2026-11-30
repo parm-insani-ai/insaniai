@@ -292,6 +292,99 @@ class TradeMarket(BaseModel):
     companies_researched: int
 
 
+class ContactOut(BaseModel):
+    id: uuid.UUID
+    company_id: uuid.UUID
+    full_name: str
+    role_title: str
+    email: str
+    phone: str
+    source_url: str
+    consent_status: str  # none | granted | suppressed
+    consent_basis: str
+    consent_note: str
+    consent_source_url: str
+    consent_expires_at: Optional[datetime] = None
+    # Why this contact cannot be emailed right now; empty when it can.
+    blocked_reason: str
+
+
+class ContactCreate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=255)
+    role_title: str = Field(default="", max_length=255)
+    email: EmailStr
+    phone: str = Field(default="", max_length=64)
+    source_url: str = Field(default="", max_length=1024, pattern=r"^(https?://\S+)?$")
+
+
+class ConsentRecord(BaseModel):
+    basis: Literal["express", "existing_business_relationship", "conspicuous_publication"]
+    source_url: str = Field(default="", max_length=1024, pattern=r"^(https?://\S+)?$")
+    note: str = Field(default="", max_length=2000)
+    # The operator confirms they checked the basis themselves.
+    confirmed: Literal[True]
+
+
+class SuppressRequest(BaseModel):
+    note: str = Field(default="Suppressed by an operator", max_length=2000)
+
+
+class OutreachRequest(BaseModel):
+    contact_id: uuid.UUID
+    purpose: Literal["supplier_interest", "buyer_verification"] = "supplier_interest"
+
+
+class CommunicationOut(BaseModel):
+    id: uuid.UUID
+    opportunity_id: uuid.UUID
+    opportunity_title: str
+    company_id: Optional[uuid.UUID] = None
+    company_name: str
+    contact_id: Optional[uuid.UUID] = None
+    to_email: str
+    purpose: str
+    subject: str
+    body: str
+    # Exactly what the recipient would receive, including the fixed disclosure and footer.
+    full_text: str
+    status: str
+    drafted_by: str
+    sent_method: str
+    sent_at: Optional[datetime] = None
+    approval_request_id: Optional[uuid.UUID] = None
+    risk_flags: list[str]
+    reply_outcome: str
+    reply_note: str
+    replied_at: Optional[datetime] = None
+    created_at: datetime
+    note: str = ""
+
+
+class CommunicationEdit(BaseModel):
+    subject: str = Field(min_length=1, max_length=500)
+    body: str = Field(min_length=1, max_length=5000)
+
+
+class ReplyRecord(BaseModel):
+    outcome: Literal["interested", "not_interested", "unsubscribe", "other"]
+    note: str = Field(default="", max_length=5000)
+
+
+class SenderProfile(BaseModel):
+    legal_name: str = Field(default="", max_length=255)
+    mailing_address: str = Field(default="", max_length=500)
+    reply_email: str = Field(default="", max_length=255, pattern=r"^([^@\s]+@[^@\s]+\.[^@\s]+)?$")
+    phone: str = Field(default="", max_length=64)
+
+
+class SenderProfileOut(SenderProfile):
+    complete: bool
+    email_provider: str
+    external_actions_enabled: bool
+    unsubscribe_link_public: bool
+    consent_bases: dict[str, str]
+
+
 class StageCount(BaseModel):
     stage: str
     count: int

@@ -14,8 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from insani_api.core.config import settings
-from insani_api.models import AgentRun, AgentRunStatus, ApprovalRequest, AuditLog
-from insani_api.services import approval_service
+from insani_api.models import AgentRun, AgentRunStatus, ApprovalRequest, AuditLog, Communication
+from insani_api.services import approval_service, outreach_service
 
 Handler = Callable[[AsyncSession, ApprovalRequest], Awaitable[dict]]
 
@@ -28,13 +28,42 @@ class ExternalActionsDisabled(Exception):
     pass
 
 
+class ActionRefused(Exception):
+    """The action can no longer be carried out (e.g. consent was withdrawn)."""
+
+
 async def _diagnostic_echo(db: AsyncSession, req: ApprovalRequest) -> dict:
     return {"echo": req.proposed_action_json.get("message", "")}
+
+
+# Real email providers, by EMAIL_PROVIDER name. None is built yet: until one is
+# added *and* EXTERNAL_ACTIONS_ENABLED is true, approving a message only marks
+# it approved, and an operator sends it by hand.
+EMAIL_PROVIDERS: dict[str, Callable[[dict], Awaitable[dict]]] = {}
+
+
+async def _communication_send(db: AsyncSession, req: ApprovalRequest) -> dict:
+    comm = (
+        await db.execute(
+            select(Communication).where(
+                Communication.id == req.target_id, Communication.organization_id == req.organization_id
+            )
+        )
+    ).scalar_one_or_none()
+    if comm is None or comm.status != "pending_approval":
+        raise ActionRefused("This message is no longer awaiting approval")
+    try:
+        return await outreach_service.on_approved(db, comm, EMAIL_PROVIDERS)
+    except outreach_service.OutreachRefused as exc:
+        raise ActionRefused(str(exc)) from exc
 
 
 # category -> (handler, is_external)
 HANDLERS: dict[str, tuple[Handler, bool]] = {
     "diagnostic.echo": (_diagnostic_echo, False),
+    # Not flagged external here because approving does not by itself send anything;
+    # the handler only dispatches when a provider exists and external actions are on.
+    outreach_service.CATEGORY: (_communication_send, False),
 }
 
 
@@ -78,6 +107,10 @@ async def execute(db: AsyncSession, req: ApprovalRequest) -> dict:
 
 
 async def on_rejected(db: AsyncSession, req: ApprovalRequest) -> None:
+    if req.target_type == "communication" and req.target_id:
+        comm = (await db.execute(select(Communication).where(Communication.id == req.target_id))).scalar_one_or_none()
+        if comm and comm.status == "pending_approval":
+            comm.status = "rejected"  # never sent
     run = await _linked_run(db, req)
     if run:
         run.status = AgentRunStatus.CANCELLED.value

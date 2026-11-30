@@ -293,3 +293,46 @@ decisions get a new numbered section.
   are identical. Project pairs are always decided one at a time.
 - **Known weakness:** a site with both a planning file and a permit is
   two records until linked, so its packages appear twice.
+
+## ADR 017 — Outreach: consent gate, approval gate, and no system sending yet
+
+- **Date:** 2026-11-30
+- **Status:** Accepted. Not legal advice; the operator owns the CASL and
+  privacy judgement.
+- **Consent gate (code, three times).** A draft is refused unless the
+  contact has a recorded, unexpired basis for email and is not
+  suppressed, and the company is not do-not-contact or inactive. The
+  same check runs again at approval and again when a message is marked
+  sent. The system records the basis an operator asserts (express,
+  existing business relationship with a two-year expiry, or conspicuous
+  publication with the page's URL) and who asserted it. It does not
+  decide whether that basis is legally sufficient.
+- **Research never grants consent.** A general mailbox found by web
+  research becomes a contact with no basis recorded.
+- **Approval gate.** A draft exists only with a pending approval request.
+  Rejection marks it rejected; nothing is sent.
+- **Fixed message parts.** Every message ends with a statement that it is
+  an early enquiry about an inferred need and not a tender, then the
+  sender's legal name, mailing address and reply address, then how to
+  unsubscribe. These are added by code; neither the model nor an operator
+  editing the draft can remove them. Drafting is refused until the sender
+  details are filled in.
+- **Wording check.** Procurement-document language, award claims, acting
+  "on behalf of the owner", dollar figures and pressure wording raise
+  risk flags on the approval. They warn; a person decides. Package value
+  estimates are never given to the drafting model.
+- **Sending.** No email provider is built. Approving a message makes it
+  "approved"; the operator sends it from their own email and records
+  that. A provider registry exists and is exercised by tests, and it
+  dispatches only when a provider is configured *and*
+  `EXTERNAL_ACTIONS_ENABLED=true`.
+- **Unsubscribe.** Replying "unsubscribe" always works and is recorded by
+  the operator. A one-click link (signed token, no login) is added only
+  when `API_PUBLIC_URL` is a public address, so no message ever carries a
+  dead link. Either route suppresses the address immediately, withdraws
+  unsent messages to it, and cannot be reversed from the console.
+- **Replies** are logged by hand (interested / not interested /
+  unsubscribe / other). There is no mailbox integration.
+- **Drafting.** Claude writes the editable part when a key is configured;
+  otherwise, or if the call fails, a fixed template is used and the draft
+  says so. Model drafting has not been run against the live API.

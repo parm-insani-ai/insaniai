@@ -78,7 +78,8 @@ async def test_role_enforcement(client, admin):
 async def test_every_v1_route_requires_auth(client):
     from insani_api.main import app
 
-    public = {"/v1/auth/status", "/v1/auth/bootstrap", "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout"}
+    # The unsubscribe page is public by design: recipients have no account, the signed token is the credential.
+    public = {"/v1/public/unsubscribe", "/v1/auth/status", "/v1/auth/bootstrap", "/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout"}
     checked = 0
     for route in app.routes:
         path = getattr(route, "path", "")
