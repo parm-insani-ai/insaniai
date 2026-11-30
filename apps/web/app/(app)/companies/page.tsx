@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { patch, post, useApi } from "@/lib/api";
 import { csvToCompanies, type CompanyRow } from "@/lib/csv";
 import type { Company, ImportResult, Page } from "@/lib/types";
-import { Badge, Drawer, Empty, ErrorNote, Field, PageHeader, Pager, human } from "@/components/ui";
+import { Badge, Drawer, Empty, ErrorNote, Field, PageHeader, Pager, human, when } from "@/components/ui";
 import { EvidenceList } from "@/components/EvidenceList";
 
 const STATUSES = ["discovered", "researched", "contacted", "interested", "qualified", "active_participant", "inactive", "do_not_contact"];
@@ -12,6 +12,17 @@ const STATUSES = ["discovered", "researched", "contacted", "interested", "qualif
 function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const { data: c, error, reload } = useApi<Company>(`/v1/companies/${id}`);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
+
+  async function research() {
+    try {
+      await post(`/v1/companies/${id}/research`);
+      setQueued(true);
+      setSaveError(null);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "Could not queue research");
+    }
+  }
 
   async function setStatus(participation_status: string) {
     try {
@@ -31,7 +42,9 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
         <>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Operating name">{c.operating_name || "—"}</Field>
-            <Field label="Location">{[c.city, c.province].filter(Boolean).join(", ") || "—"}</Field>
+            <Field label="Location">
+              {[c.address_line1, c.city, c.province, c.postal_code].filter(Boolean).join(", ") || "Unknown"}
+            </Field>
             <Field label="Website">{c.website || "—"}</Field>
             <Field label="Public email">{c.public_email || "—"}</Field>
             <Field label="Public phone">{c.public_phone || "—"}</Field>
@@ -50,6 +63,20 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
                   : "—"}
               </div>
             </Field>
+          </div>
+          {c.description_summary && <p className="mt-4 text-sm text-ink-soft">{c.description_summary}</p>}
+          <div className="mt-4 rounded-md border border-line p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Web research:{" "}
+                {c.research_status ? <Badge value={c.research_status} /> : <span className="text-ink-faint">not done</span>}
+                {c.researched_at && <span className="text-xs text-ink-faint"> · {when(c.researched_at)}</span>}
+              </span>
+              <button className="btn" onClick={research} disabled={queued}>
+                {queued ? "Queued — see Agents" : c.research_status ? "Research again" : "Research this company"}
+              </button>
+            </div>
+            {c.research_note && <p className="mt-2 text-xs text-ink-soft">{c.research_note}</p>}
           </div>
           <EvidenceList entityType="company" entityId={c.id} />
         </>
@@ -161,14 +188,22 @@ export default function CompaniesPage() {
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  useEffect(() => setOffset(0), [q]);
+  const [research, setResearch] = useState("");
+  useEffect(() => setOffset(0), [q, research]);
   const { data, error, loading, reload } = useApi<Page<Company>>(
-    `/v1/companies?limit=${LIMIT}&offset=${offset}&q=${encodeURIComponent(q)}`,
+    `/v1/companies?limit=${LIMIT}&offset=${offset}&q=${encodeURIComponent(q)}${research ? `&research_status=${research}` : ""}`,
   );
   return (
     <>
       <PageHeader title="Companies" sub={data ? `${data.total} record${data.total === 1 ? "" : "s"}` : undefined}>
         <input className="input w-56" placeholder="Search name" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input w-44" value={research} onChange={(e) => setResearch(e.target.value)} aria-label="Research filter">
+          <option value="">All companies</option>
+          <option value="researched">Researched</option>
+          <option value="none">Not researched</option>
+          <option value="no_match">No confident match</option>
+          <option value="error">Research error</option>
+        </select>
         <button className="btn btn-primary" onClick={() => setImporting(true)}>Import</button>
       </PageHeader>
       <ErrorNote message={error} />
@@ -179,7 +214,7 @@ export default function CompaniesPage() {
           <table className="w-full">
             <thead className="border-b border-line">
               <tr>
-                <th className="th">Legal name</th><th className="th">City</th>
+                <th className="th">Legal name</th><th className="th">Location</th><th className="th">Research</th>
                 <th className="th">Participation</th><th className="th">Confidence</th>
               </tr>
             </thead>
@@ -187,7 +222,8 @@ export default function CompaniesPage() {
               {data.items.map((c) => (
                 <tr key={c.id} className="cursor-pointer hover:bg-paper" onClick={() => setOpen(c.id)}>
                   <td className="td font-medium">{c.legal_name}</td>
-                  <td className="td text-ink-soft">{c.city || "—"}</td>
+                  <td className="td text-ink-soft">{[c.city, c.province].filter(Boolean).join(", ") || "Unknown"}</td>
+                  <td className="td">{c.research_status ? <Badge value={c.research_status} /> : <span className="text-ink-faint">—</span>}</td>
                   <td className="td"><Badge value={c.participation_status} /></td>
                   <td className="td"><Badge value={c.verification_status} /></td>
                 </tr>

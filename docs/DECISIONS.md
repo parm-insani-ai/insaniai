@@ -222,3 +222,40 @@ decisions get a new numbered section.
   flagged when the names match ≥ 0.85 after generic trade words are set
   aside. On the same data this flags about 200 pairs, which on sampling
   are overwhelmingly spelling variants of one firm.
+
+## ADR 015 — Company research: the model proposes, code decides
+
+- **Date:** 2026-11-30
+- **Status:** Accepted. **Not yet run against the live Anthropic API**
+  (no key was available in the build environment); see TASKS.md.
+- **What it does:** for each company, one Claude request with server-side
+  web search and web fetch, given the company's name and the public
+  tenders it won. The model reports through a strict-schema tool:
+  match confidence, facts (each with the URL of the page stating it),
+  and trades (each marked as stated on a page or concluded from tenders).
+- **What code enforces, regardless of what the model says:**
+  - a fact is stored only if its source URL is a page the search tools
+    actually returned in that request;
+  - per-field format checks (phone, postal code, province, year, …);
+  - email is stored only for role mailboxes (info@, office@, …), so a
+    person's own address is never kept; the prompt also forbids names of
+    individuals and mobile numbers;
+  - a "low" or "not found" match stores nothing;
+  - existing values are never overwritten; a differing finding appears
+    as evidence beside them;
+  - trades stated on a page are `reported`; trades concluded from tender
+    history are `inferred`. Researched trades replace keyword guesses but
+    never an operator-verified capability.
+- **Untrusted content:** web pages can contain text aimed at the model.
+  The model has no tools here except search, fetch and the fixed report
+  schema, and its report passes the checks above, so the worst a hostile
+  page can do is get one wrong, sourced, format-valid fact stored at the
+  `reported` tier with its URL attached.
+- **Spend:** each run stops before a lookup that could exceed
+  `MAX_AGENT_DOLLARS_PER_RUN` (default $2). Finished lookups are
+  committed one by one, so a failure never discards paid work. Cost per
+  company is an estimate from token counts until measured live.
+- **Model:** `claude-opus-5-5` at medium effort, with server-side refusal
+  fallback. `ANTHROPIC_MODEL_RESEARCH` switches to a cheaper model.
+- **No key, no research:** without `ANTHROPIC_API_KEY` the run fails with
+  that message. Nothing is simulated.

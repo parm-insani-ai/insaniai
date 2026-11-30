@@ -90,6 +90,8 @@ class Agent(ABC, Generic[InputT, OutputT]):
     output_schema: type[BaseModel]
     # Names of the only tools this agent may call. Granted by the orchestrator.
     tools: list[str] = []
+    # Wall-clock limit for one run. None = the server default (MAX_AGENT_SECONDS_PER_RUN).
+    max_seconds: int | None = None
 
     @abstractmethod
     async def run(self, ctx: AgentContext, inputs: InputT) -> OutputT: ...

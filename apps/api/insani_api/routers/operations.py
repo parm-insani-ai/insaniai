@@ -88,6 +88,9 @@ async def overview(p: Principal = Depends(current_principal), db: AsyncSession =
         agent_runs_queued=await _count(db, AgentRun, o, AgentRun.status == AgentRunStatus.QUEUED.value),
         agent_runs_failed=await _count(db, AgentRun, o, AgentRun.status == AgentRunStatus.FAILED.value),
         agents_paused=org.agents_paused,
+        companies_researched=await _count(db, Company, o, Company.research_status == "researched"),
+        research_configured=bool(settings.anthropic_api_key),
+        research_model=settings.anthropic_model_research,
         pending_duplicates=await _count(
             db, DuplicateCandidate, o, DuplicateCandidate.status == "pending"
         ),

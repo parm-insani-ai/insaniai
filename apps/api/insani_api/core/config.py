@@ -49,8 +49,13 @@ class Settings(BaseSettings):
 
     # AI
     anthropic_api_key: str = ""
-    anthropic_model_fast: str = "claude-haiku-4-5"
-    anthropic_model_smart: str = "claude-sonnet-4-6"
+    # Model used for company research. Cheaper options: claude-sonnet-5-5, claude-haiku-5-5.
+    anthropic_model_research: str = "claude-opus-5-5"
+    research_effort: str = "medium"  # low | medium | high
+    research_max_searches: int = 5  # web searches allowed per company
+    research_refusal_fallback: bool = True
+    research_max_seconds_per_run: int = 900
+    research_concurrency: int = 3
 
     # Discovery adapters
     # Which adapter each discovery agent reads when a run does not name one.

@@ -13,6 +13,9 @@ export type Overview = {
   agent_runs_failed: number;
   agents_paused: boolean;
   pending_duplicates: number;
+  companies_researched: number;
+  research_configured: boolean;
+  research_model: string;
   has_mock_data: boolean;
   development_source: string;
   business_source: string;
@@ -51,6 +54,13 @@ export type Company = {
   province: string;
   participation_status: string;
   verification_status: string;
+  address_line1: string;
+  postal_code: string;
+  description_summary: string;
+  employee_count_estimate: number | null;
+  research_status: string;
+  research_note: string;
+  researched_at: string | null;
   capabilities?: Category[];
 };
 

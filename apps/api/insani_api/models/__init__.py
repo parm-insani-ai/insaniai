@@ -298,6 +298,11 @@ class Company(Base):
     # adds the real pgvector column.
     description_summary: Mapped[str] = mapped_column(Text, default="")
 
+    # Web research (agents/research.py). "" = never researched.
+    researched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    research_status: Mapped[str] = mapped_column(String(32), default="", server_default="", nullable=False)  # researched | no_match | error
+    research_note: Mapped[str] = mapped_column(String(500), default="", server_default="", nullable=False)
+
     capabilities = relationship("CompanyCapability", back_populates="company", cascade="all, delete-orphan")
     contacts = relationship("Contact", back_populates="company", cascade="all, delete-orphan")
 

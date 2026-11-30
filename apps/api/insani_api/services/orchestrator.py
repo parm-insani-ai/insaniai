@@ -18,7 +18,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from insani_api.adapters.discovery import (
@@ -30,23 +30,44 @@ from insani_api.adapters.discovery import (
 )
 from insani_api.agents.base import Agent, AgentBudget, AgentContext, BudgetExceeded
 from insani_api.agents.diagnostic import DiagnosticAgent
+from insani_api.adapters.llm import company_research
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
+from insani_api.agents.research import CompanyResearchAgent
 from insani_api.core.config import settings
 from insani_api.core.logging import logger
-from insani_api.models import AgentRun, AgentRunStatus, AuditLog, Organization
-from insani_api.services import approval_service, ingest_service, resolution_service
+from insani_api.models import (
+    AgentRun,
+    AgentRunStatus,
+    AuditLog,
+    Company,
+    Evidence,
+    MarketplaceCategory,
+    Organization,
+)
+from insani_api.services import (
+    approval_service,
+    ingest_service,
+    research_service,
+    resolution_service,
+)
 
 MAX_ATTEMPTS = 3
 SOURCE_PAUSE_SECONDS = 1.0
 
 AGENTS: dict[str, Agent] = {
     a.name: a
-    for a in (DevelopmentDiscoveryAgent(), BusinessDiscoveryAgent(), DiagnosticAgent())
+    for a in (
+        DevelopmentDiscoveryAgent(),
+        BusinessDiscoveryAgent(),
+        CompanyResearchAgent(),
+        DiagnosticAgent(),
+    )
 }
 
 AGENT_DESCRIPTIONS = {
     "discovery_dev": "Development Discovery (Agent 01) — Halifax permits, planning, subdivisions and land use approvals (live), or mock data",
     "discovery_biz": "Business Discovery (Agent 02) — vendors awarded public construction tenders in Nova Scotia (live), or mock data",
+    "research_companies": "Company Research — looks each company up on the web with Claude and stores only facts that carry a source page",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -57,6 +78,7 @@ class LiveAdapterNotConfigured(RuntimeError):
 
 def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
     """Every tool an agent could be granted, bound to this run."""
+    trade_names: dict[str, str] = {}  # filled by _execute before a research run
 
     async def fetch_developments(
         region: str = "hrm",
@@ -107,6 +129,80 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         # Never fall back to mock data when something else was asked for.
         raise LiveAdapterNotConfigured(f"No business source named '{src}'")
 
+    async def companies_to_research(limit: int = 10, company_ids: list[str] | None = None) -> list[dict]:
+        awards = (
+            select(Evidence.entity_id, func.max(Evidence.extracted_value).label("n"))
+            .where(Evidence.entity_type == "company", Evidence.field_name == "public_construction_awards")
+            .group_by(Evidence.entity_id)
+            .subquery()
+        )
+        stmt = (
+            select(Company.id, Company.legal_name)
+            .outerjoin(awards, awards.c.entity_id == Company.id)
+            .where(Company.organization_id == run.organization_id)
+        )
+        if company_ids:
+            stmt = stmt.where(Company.id.in_([uuid.UUID(i) for i in company_ids]))
+        else:
+            stmt = stmt.where(Company.research_status == "", Company.legal_name.not_like("MOCK%"))
+        # Most public awards first: the companies an operator is most likely to need.
+        stmt = stmt.order_by(
+            func.coalesce(cast(awards.c.n, Integer), 0).desc(), Company.legal_name
+        ).limit(limit)
+        await ingest_service.ensure_categories(db)
+        trade_names.update(
+            {
+                c.slug: c.name
+                for c in (
+                    await db.execute(
+                        select(MarketplaceCategory).where(MarketplaceCategory.category_type == "trade")
+                    )
+                ).scalars()
+            }
+        )
+        return [{"id": str(i), "legal_name": name} for i, name in await db.execute(stmt)]
+
+    async def look_up_company(company: dict) -> dict:
+        # No database access here, so several lookups can run at once.
+        client = company_research.make_client()  # fails loudly if no key is configured
+        try:
+            awards = await ns_tenders.fetch_awards(company["legal_name"])
+        except ns_tenders.SourceUnavailable:
+            awards = []  # research can still proceed from the web alone
+        result = await company_research.research_company(
+            company["legal_name"], awards, trade_names, client=client
+        )
+        return {
+            "profile": result.profile,
+            "seen_urls": sorted(result.seen_urls),
+            "dollars": result.dollars,
+            "model": result.model,
+        }
+
+    async def save_company_research(
+        company_id: str, result: dict | None = None, error: str | None = None
+    ) -> dict:
+        company = (
+            await db.execute(
+                select(Company).where(
+                    Company.id == uuid.UUID(company_id), Company.organization_id == run.organization_id
+                )
+            )
+        ).scalar_one()
+        if result is None:
+            company.researched_at = datetime.now(timezone.utc)
+            company.research_status, company.research_note = "error", (error or "")[:500]
+            stats: dict = {"stored": 0, "dropped": 0, "trades": 0, "status": "error"}
+        else:
+            stats = await research_service.apply_profile(
+                db, company, result["profile"], set(result["seen_urls"]),
+                ns_tenders.awards_url(company.legal_name), agent_run_id=run.id,
+            )
+        # Each company is committed as it finishes: the lookup has been paid for,
+        # so a later failure in the same run must not throw it away.
+        await db.commit()
+        return stats
+
     async def scan_duplicates() -> int:
         return await resolution_service.scan(db, run.organization_id)
 
@@ -151,6 +247,9 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         "upsert_company": upsert_company,
         "propose_action": propose_action,
         "scan_duplicates": scan_duplicates,
+        "companies_to_research": companies_to_research,
+        "look_up_company": look_up_company,
+        "save_company_research": save_company_research,
     }
 
 
@@ -204,7 +303,9 @@ async def _claim_next(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID | 
     now = datetime.now(timezone.utc)
     async with factory() as db:
         # Recover runs whose worker died mid-flight.
-        stale_before = now - timedelta(seconds=settings.max_agent_seconds_per_run * 2)
+        # A run is only presumed dead after twice the longest limit any agent has.
+        longest = max([settings.max_agent_seconds_per_run, *(a.max_seconds or 0 for a in AGENTS.values())])
+        stale_before = now - timedelta(seconds=longest * 2)
         stale = (
             await db.execute(
                 select(AgentRun)
@@ -259,7 +360,9 @@ async def _execute(factory: async_sessionmaker[AsyncSession], run_id: uuid.UUID)
                 organization_id=run.organization_id,
                 budget=AgentBudget(
                     max_dollars=settings.max_agent_dollars_per_run,
-                    max_seconds=settings.max_agent_seconds_per_run,
+                    # Tool time is summed across concurrent calls, so this is a loose
+                    # backstop; the wall-clock limit below is the real one.
+                    max_seconds=(agent.max_seconds or settings.max_agent_seconds_per_run) * 4,
                 ),
             )
             all_tools = _build_tools(db, run)
@@ -268,7 +371,7 @@ async def _execute(factory: async_sessionmaker[AsyncSession], run_id: uuid.UUID)
 
             inputs = agent.input_schema.model_validate(run.inputs_json)
             output = await asyncio.wait_for(
-                agent(ctx, inputs), timeout=settings.max_agent_seconds_per_run
+                agent(ctx, inputs), timeout=agent.max_seconds or settings.max_agent_seconds_per_run
             )
             data = output.model_dump(mode="json")
             run.outputs_json = data
@@ -290,7 +393,11 @@ async def _execute(factory: async_sessionmaker[AsyncSession], run_id: uuid.UUID)
             elif isinstance(exc, asyncio.TimeoutError):
                 run.status = AgentRunStatus.BUDGET_EXCEEDED.value
                 exc = RuntimeError("Time budget exceeded")
-            elif isinstance(exc, LiveAdapterNotConfigured) or run.attempts >= MAX_ATTEMPTS:
+            elif (
+                # Configuration problems will not fix themselves: do not retry.
+                isinstance(exc, (LiveAdapterNotConfigured, company_research.LLMNotConfigured))
+                or run.attempts >= MAX_ATTEMPTS
+            ):
                 run.status = AgentRunStatus.FAILED.value
             else:
                 run.status = AgentRunStatus.QUEUED.value  # retry

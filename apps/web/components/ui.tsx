@@ -10,7 +10,7 @@ const TONES: Record<string, string> = {
 };
 
 const STATUS_TONE: Record<string, keyof typeof TONES> = {
-  succeeded: "good", approved: "good", verified: "good", confirmed: "good", active_participant: "good",
+  succeeded: "good", approved: "good", researched: "good", no_match: "warn", error: "bad", verified: "good", confirmed: "good", active_participant: "good",
   queued: "plain", running: "warn", pending: "warn", blocked_awaiting_approval: "warn",
   inferred: "warn", estimated: "warn", reported: "plain",
   failed: "bad", rejected: "bad", expired: "bad", budget_exceeded: "bad", cancelled: "bad",

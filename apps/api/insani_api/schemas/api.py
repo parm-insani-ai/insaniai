@@ -136,6 +136,13 @@ class CompanyOut(ORM):
     participation_status: str
     verification_status: str
     last_verified_at: Optional[datetime] = None
+    address_line1: str = ""
+    postal_code: str = ""
+    description_summary: str = ""
+    employee_count_estimate: Optional[int] = None
+    research_status: str = ""
+    research_note: str = ""
+    researched_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 
@@ -313,6 +320,10 @@ class OverviewOut(BaseModel):
     agent_runs_failed: int
     agents_paused: bool
     pending_duplicates: int
+    companies_researched: int
+    # Whether the server has an AI key. The key itself is never returned.
+    research_configured: bool
+    research_model: str
     has_mock_data: bool
     development_source: str
     business_source: str

@@ -45,7 +45,7 @@ from insani_api.schemas.api import (
 )
 from insani_api.services import opportunity_state
 from insani_api.schemas.agent_io import CompanyRecord, SourceRef
-from insani_api.services import ingest_service, resolution_service
+from insani_api.services import ingest_service, orchestrator, resolution_service
 from insani_api.services.ingest_service import company_name_key, development_dedupe_key
 
 router = APIRouter(prefix="/v1", tags=["Entities"])
@@ -184,6 +184,8 @@ async def update_development(
 async def list_companies(
     q: str | None = Query(None, max_length=200),
     participation_status: str | None = Query(None, max_length=32),
+    research_status: str | None = Query(None, max_length=32, description="researched | no_match | error | none"),
+    trade: str | None = Query(None, max_length=100, description="Trade category slug"),
     limit: int = Limit,
     offset: int = Offset,
     p: Principal = Depends(current_principal),
@@ -195,6 +197,16 @@ async def list_companies(
         stmt = stmt.where(or_(Company.legal_name.ilike(like), Company.operating_name.ilike(like)))
     if participation_status:
         stmt = stmt.where(Company.participation_status == participation_status)
+    if research_status:
+        stmt = stmt.where(Company.research_status == ("" if research_status == "none" else research_status))
+    if trade:
+        stmt = stmt.where(
+            Company.id.in_(
+                select(CompanyCapability.company_id)
+                .join(MarketplaceCategory, MarketplaceCategory.id == CompanyCapability.category_id)
+                .where(MarketplaceCategory.category_type == "trade", MarketplaceCategory.slug == trade)
+            )
+        )
     return await _page(db, stmt.order_by(Company.legal_name), limit, offset)
 
 
@@ -296,6 +308,22 @@ async def get_company(
     # Built from CompanyOut so the lazy `capabilities` relationship is not touched.
     base = CompanyOut.model_validate(company).model_dump()
     return CompanyDetail(**base, capabilities=[CategoryOut.model_validate(c) for c in caps])
+
+
+@router.post("/companies/{company_id}/research", status_code=202)
+async def research_company(
+    company_id: uuid.UUID, p: Principal = Depends(require_writer), db: AsyncSession = Depends(get_db)
+) -> dict[str, str]:
+    """Queue web research for one company (also refreshes one already researched)."""
+    company = await _owned(db, Company, company_id, p)
+    run, _ = await orchestrator.enqueue(
+        db,
+        organization_id=p.organization_id,
+        agent="research_companies",
+        inputs={"company_ids": [str(company.id)]},
+        actor_user_id=p.user_id,
+    )
+    return {"agent_run_id": str(run.id)}
 
 
 @router.patch("/companies/{company_id}", response_model=CompanyOut)

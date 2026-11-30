@@ -13,6 +13,11 @@ function summary(r: AgentRun) {
       `${o.skipped ? `, skipped ${o.skipped} (${String(o.skipped_reason).toLowerCase()})` : ""}` +
       `${o.duplicates_flagged ? `, ${o.duplicates_flagged} possible duplicates` : ""} (source: ${String(o.data_source).replace(/_/g, " ")})`;
   if (o.awaiting_approval) return "Waiting for an operator decision in Approvals";
+  if ("researched" in o)
+    return `researched ${o.researched} of ${o.selected}, no confident match ${o.no_match}, errors ${o.errors}; ` +
+      `${o.facts_stored} facts stored, ${o.facts_dropped} rejected by checks; about $${Number(o.estimated_dollars).toFixed(2)}` +
+      `${o.model ? ` on ${o.model}` : ""}${o.stopped_early ? `. Stopped early: ${o.stopped_early}` : ""}` +
+      `${Array.isArray(o.error_samples) && o.error_samples.length ? `. First error: ${o.error_samples[0]}` : ""}`;
   return "";
 }
 
@@ -23,6 +28,7 @@ export default function AgentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState("hrm_all");
   const [bizSource, setBizSource] = useState("ns_tenders");
+  const [batch, setBatch] = useState("10");
   const [minValue, setMinValue] = useState("1000000");
 
   async function act(path: string, body: unknown = {}) {
@@ -47,7 +53,7 @@ export default function AgentsPage() {
       </PageHeader>
       <ErrorNote message={error ?? agents.error} />
 
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         {agents.data?.map((a) => (
           <div key={a.name} className="card flex flex-col p-4">
             <div className="flex items-center justify-between gap-2">
@@ -97,6 +103,29 @@ export default function AgentsPage() {
                 </span>
               </label>
             )}
+            {a.name === "research_companies" && (
+              <div className="mt-3">
+                <label className="block">
+                  <span className="label">Companies this run</span>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    value={batch}
+                    onChange={(e) => setBatch(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
+                  />
+                </label>
+                <p className="mt-1 text-xs text-ink-faint">
+                  Takes companies not yet researched, most public awards first. Each run stops at the server’s
+                  dollar cap. {overview.data?.companies_researched ?? 0} researched so far.
+                </p>
+                {overview.data && !overview.data.research_configured && (
+                  <p className="mt-1 text-xs text-bad">
+                    No AI key on the server. Add ANTHROPIC_API_KEY to apps/api/.env and restart the backend and
+                    worker, or runs will fail.
+                  </p>
+                )}
+              </div>
+            )}
             <button
               className="btn mt-3"
               onClick={() =>
@@ -107,7 +136,9 @@ export default function AgentsPage() {
                       ? { source, min_value: Number(minValue) || 0 }
                       : a.name === "discovery_biz"
                         ? { source: bizSource }
-                        : {},
+                        : a.name === "research_companies"
+                          ? { limit: Math.min(100, Math.max(1, Number(batch) || 10)) }
+                          : {},
                 })
               }
             >

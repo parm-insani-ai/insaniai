@@ -121,6 +121,35 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [ ] No frontend unit tests; browser walkthroughs are not a committed
       suite
 
+## Company research (built, not yet proven live)
+
+### Verified by automated tests (59 tests total), with the model call scripted
+
+- [x] Request sent to Claude: model, web search and fetch tools, strict
+      report schema, refusal fallback, no forced tool choice
+- [x] Only facts whose source page the search tools returned are stored;
+      malformed values, personal email addresses and unsourced trades
+      are rejected; a low-confidence match stores nothing
+- [x] Existing values are not overwritten; trades from pages are
+      `reported`, from tender history `inferred`
+- [x] A run stops at the dollar cap without half-finished companies;
+      finished lookups survive a later failure
+- [x] Without an API key the run fails with a clear message
+- [x] One-company research endpoint; roles and tenant checks
+
+### Not verified
+
+- [!] **Never run against the real Anthropic API.** No key was available
+      where this was built. The first live run may reveal a request the
+      API rejects, and will give the first real cost per company.
+- [ ] Cost per company is an estimate. Researching every company on the
+      default model could cost a few hundred dollars; measure on a small
+      batch first.
+- [ ] How often the model finds the right company, and how often its
+      facts are right, is unmeasured. Spot-check the first batch by hand.
+- [ ] The Anthropic organization must have web search enabled in the
+      Console, or lookups will fail.
+
 ## Phase 3 — Opportunity generation (next)
 
 - [ ] Market Intelligence Agent: infer trade packages per development

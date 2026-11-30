@@ -113,6 +113,12 @@ internet access to `services2.arcgis.com` and `data.novascotia.ca`.
 After pulling new code, run `alembic upgrade head` again before starting
 the API.
 
+**Company research (optional).** To let the app look companies up on the
+web with Claude, create `apps/api/.env` containing one line,
+`ANTHROPIC_API_KEY=<your key>`, then restart the API and the worker.
+Research runs are started from **Agents** and capped at $2 per run by
+default. This feature has not yet been run against the live API.
+
 Stop the legacy app first if it is running: it uses the same ports
 (8000 and 3000).
 

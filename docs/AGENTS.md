@@ -51,6 +51,20 @@ models validated against the schemas in `packages/agent-schemas`.
   as evidence. Decision-makers,
   qualifications and portfolio are not collected yet.
 
+## Company Research (extends Agent 02)
+
+- **Objective:** fill in what award records lack: location, website,
+  general contact details, what the firm does, size, and trades.
+- **Inputs:** `limit` (not-yet-researched companies, most awards first)
+  or `company_ids`.
+- **Tools:** `companies_to_research`, `look_up_company` (Claude with web
+  search; no database access), `save_company_research` (checks and
+  stores; ADR 015).
+- **Outputs:** counts of researched / no confident match / errors, facts
+  stored and rejected, estimated dollars, and why it stopped early.
+- **Never:** stores a fact without a source page it actually saw, stores
+  personal contact details, or changes a company's participation status.
+
 ## Agent 03 — Market Intelligence
 
 - **Objective:** convert developments and milestones into actionable

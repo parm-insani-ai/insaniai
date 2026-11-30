@@ -234,3 +234,32 @@ async def fetch_businesses(
         if owns:
             await client.aclose()
     return aggregate(rows, min_awards=min_awards)
+
+
+def awards_url(vendor: str) -> str:
+    return f"{DATASET_URL}?construction=Y&vendor={quote(vendor)}"
+
+
+async def fetch_awards(vendor: str, limit: int = 30, client: httpx.AsyncClient | None = None) -> list[dict[str, Any]]:
+    """The most recent construction awards recorded under exactly this vendor spelling."""
+    owns = client is None
+    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "insani-api/0.2"})
+    try:
+        resp = await client.get(
+            DATASET_URL,
+            params={
+                "$select": "tender_description,awarded_date,entity",
+                "construction": "Y",
+                "vendor": vendor,
+                "$order": "awarded_date DESC",
+                "$limit": limit,
+            },
+        )
+        resp.raise_for_status()
+        rows = resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise SourceUnavailable(f"Nova Scotia open data request failed: {exc}") from exc
+    finally:
+        if owns:
+            await client.aclose()
+    return rows if isinstance(rows, list) else []

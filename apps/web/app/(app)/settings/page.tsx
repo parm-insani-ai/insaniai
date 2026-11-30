@@ -48,6 +48,9 @@ export default function SettingsPage() {
         <Field label="Default development source">{o ? human(o.development_source) : "…"}</Field>
         <Field label="Default business source">{o ? human(o.business_source) : "…"}</Field>
         <Field label="External actions">Disabled</Field>
+        <Field label="AI research">
+          {o ? (o.research_configured ? `Ready (${o.research_model})` : "No AI key on the server") : "…"}
+        </Field>
       </div>
       <p className="mt-2 text-xs text-ink-faint">
         Defaults are set on the server (apps/api/.env). A discovery run can name its source on the Agents page.

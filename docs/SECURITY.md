@@ -18,7 +18,11 @@
 
 The API and worker call exactly two external hosts, both public open
 data, read-only, no credentials: `services2.arcgis.com` (Halifax) and
-`data.novascotia.ca` (Province of Nova Scotia).
+`data.novascotia.ca` (Province of Nova Scotia). Company research
+additionally calls `api.anthropic.com` with the operator's API key; that
+request contains the company's name and its public tender history, and
+nothing about the operator or their organization. Web searching and page
+fetching are done by Anthropic's servers, not from this machine.
 The operator's browser additionally loads map tiles from
 `tile.openstreetmap.org`. No other outbound calls exist yet.
 
