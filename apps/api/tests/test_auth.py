@@ -83,8 +83,8 @@ async def test_every_v1_route_requires_auth(client):
     checked = 0
     # The OpenAPI document is the framework's stable list of every route and method.
     for path, operations in app.openapi()["paths"].items():
-        # Secure-link pages for buyers and suppliers: the token is the credential (tested in test_phase5).
-        if not path.startswith("/v1") or path in public or path.startswith("/v1/public/procurement/"):
+        # Secure-link pages for buyers and suppliers: the token is the credential (tested in test_phase5, test_proactive).
+        if not path.startswith("/v1") or path in public or path.startswith("/v1/public/"):
             continue
         url = path.replace("{", "").replace("}", "")
         for method in operations:

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from itertools import combinations
 
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -297,3 +297,46 @@ async def dismiss(db: AsyncSession, candidate: DuplicateCandidate, user_id: uuid
         )
     )
     await db.flush()
+
+
+async def merge_exact_companies(db: AsyncSession, organization_id: uuid.UUID, user_id: uuid.UUID | None) -> tuple[int, int]:
+    """Merge company pairs whose distinctive names are identical. Returns (merged, skipped).
+
+    The record with more evidence is kept. Project pairs are never merged this way.
+    """
+    candidates = (
+        await db.execute(
+            select(DuplicateCandidate)
+            .where(
+                DuplicateCandidate.organization_id == organization_id,
+                DuplicateCandidate.entity_type == "company",
+                DuplicateCandidate.status == "pending",
+                DuplicateCandidate.reason == "Similar name",
+                DuplicateCandidate.score >= 1,
+            )
+            .order_by(DuplicateCandidate.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    merged = skipped = 0
+    for cand in candidates:
+        current = (
+            await db.execute(select(DuplicateCandidate.status).where(DuplicateCandidate.id == cand.id))
+        ).scalar_one_or_none()
+        if current != "pending":  # an earlier merge in this loop removed one of its records
+            continue
+        evidence = dict(
+            (await db.execute(
+                select(Evidence.entity_id, func.count())
+                .where(Evidence.entity_type == "company", Evidence.entity_id.in_([cand.entity_a_id, cand.entity_b_id]))
+                .group_by(Evidence.entity_id)
+            )).all()
+        )
+        keep = max((cand.entity_a_id, cand.entity_b_id), key=lambda i: (evidence.get(i, 0), str(i)))
+        try:
+            async with db.begin_nested():
+                await merge(db, cand, keep, user_id)
+            merged += 1
+        except MergeConflict:
+            skipped += 1
+    return merged, skipped

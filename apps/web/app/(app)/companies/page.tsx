@@ -10,6 +10,51 @@ import { Contacts } from "@/components/Contacts";
 
 const STATUSES = ["discovered", "researched", "contacted", "interested", "qualified", "active_participant", "inactive", "do_not_contact"];
 
+function TheirPage({ company }: { company: Company }) {
+  const said = useApi<{ opportunity_id: string; title: string; response: string; by: string }[]>(`/v1/companies/${company.id}/interests`);
+  const [url, setUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="mt-4 rounded-md border border-line p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong>Their page</strong> <span className="text-ink-soft">— the projects that fit them, with one-click answers. No account.</span>
+        </span>
+        <button className="btn" onClick={async () => {
+          try {
+            const out = await post<{ token: string }>(`/v1/companies/${company.id}/portal-link`);
+            setUrl(`${window.location.origin}/p/company/${out.token}`);
+            setCopied(false);
+            setError(null);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Could not create the link");
+          }
+        }}>Create link</button>
+      </div>
+      <ErrorNote message={error} />
+      {url && (
+        <div className="mt-2 rounded-md bg-brand-tint p-3">
+          <div className="break-all font-mono text-xs">{url}</div>
+          <button className="btn mt-2" onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); }}>{copied ? "Copied" : "Copy link"}</button>
+          <span className="ml-2 text-xs text-ink-soft">Valid for 60 days. Send it yourself.</span>
+        </div>
+      )}
+      {!!said.data?.length && (
+        <ul className="mt-2 space-y-1">
+          {said.data.map((s) => (
+            <li key={s.opportunity_id}>
+              <Badge value={s.response === "interested" ? "interested" : "declined"} tone={s.response === "interested" ? "good" : "plain"} />{" "}
+              <a className="text-brand underline" href={`/opportunities/${s.opportunity_id}`}>{s.title}</a>
+              <span className="text-xs text-ink-faint"> · {s.by}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const { data: c, error, reload } = useApi<Company>(`/v1/companies/${id}`);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -79,6 +124,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
             </div>
             {c.research_note && <p className="mt-2 text-xs text-ink-soft">{c.research_note}</p>}
           </div>
+          <TheirPage company={c} />
           <Contacts companyId={c.id} />
           <EvidenceList entityType="company" entityId={c.id} />
         </>
@@ -195,9 +241,15 @@ export default function CompaniesPage() {
     if (wanted) setOpen(wanted);
   }, []);
   const [research, setResearch] = useState("");
+  const [participation, setParticipation] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    setParticipation(q.get("participation_status") ?? "");
+    if (q.get("research_status")) setResearch(q.get("research_status") ?? "");
+  }, []);
   useEffect(() => setOffset(0), [q, research]);
   const { data, error, loading, reload } = useApi<Page<Company>>(
-    `/v1/companies?limit=${LIMIT}&offset=${offset}&q=${encodeURIComponent(q)}${research ? `&research_status=${research}` : ""}`,
+    `/v1/companies?limit=${LIMIT}&offset=${offset}&q=${encodeURIComponent(q)}${research ? `&research_status=${research}` : ""}${participation ? `&participation_status=${participation}` : ""}`,
   );
   return (
     <>

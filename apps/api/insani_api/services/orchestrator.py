@@ -33,6 +33,7 @@ from insani_api.agents.diagnostic import DiagnosticAgent
 from insani_api.adapters.llm import company_research
 from insani_api.agents.discovery import BusinessDiscoveryAgent, DevelopmentDiscoveryAgent
 from insani_api.agents.opportunities import MarketIntelligenceAgent, OpportunityMatchingAgent
+from insani_api.agents.autopilot import AutopilotAgent
 from insani_api.agents.outreach import BusinessDevelopmentAgent
 from insani_api.agents.procurement import BidEvaluationAgent
 from insani_api.agents.research import CompanyResearchAgent
@@ -59,9 +60,11 @@ from insani_api.services import (
     procurement_service,
     research_service,
     resolution_service,
+    today_service,
 )
 
 MAX_ATTEMPTS = 3
+AUTOPILOT_DEFAULTS = {"enabled": False, "research_dollars_per_day": 0.0, "min_project_value": 20_000_000}
 SOURCE_PAUSE_SECONDS = 1.0
 
 AGENTS: dict[str, Agent] = {
@@ -74,6 +77,7 @@ AGENTS: dict[str, Agent] = {
         OpportunityMatchingAgent(),
         BusinessDevelopmentAgent(),
         BidEvaluationAgent(),
+        AutopilotAgent(),
         DiagnosticAgent(),
     )
 }
@@ -86,6 +90,7 @@ AGENT_DESCRIPTIONS = {
     "opportunity_matching": "Opportunity Matching (Agent 04) — ranks companies for each open opportunity using the weights in Settings",
     "business_development": "Business Development (Agent 06) — drafts outreach to the top-ranked companies for an opportunity. Refuses contacts without recorded consent; every draft waits in Approvals",
     "bid_evaluation": "Bid Evaluation (Agent 08) — compares the bids on a closed request side by side and lists flags. It recommends nothing beyond the facts; the buyer decides the award",
+    "autopilot": "Autopilot (Agent 09) — refreshes projects and companies, merges exact duplicates, works out and ranks opportunities for the largest projects, and researches the most-ranked unknown companies within the daily budget. Contacts nobody",
     "diagnostic": "Diagnostic — proposes an internal action to test approvals",
 }
 
@@ -94,9 +99,10 @@ class LiveAdapterNotConfigured(RuntimeError):
     pass
 
 
-def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
+def _build_tools(db: AsyncSession, run: AgentRun, budget: AgentBudget | None = None) -> dict:
     """Every tool an agent could be granted, bound to this run."""
     trade_names: dict[str, str] = {}  # filled by _execute before a research run
+    parent_budget: list = [budget]  # shared by any step an agent runs inside this run
 
     async def fetch_developments(
         region: str = "hrm",
@@ -249,7 +255,7 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
                 .join(OpportunityMatch, OpportunityMatch.company_id == Company.id)
                 .where(OpportunityMatch.opportunity_id == uuid.UUID(opportunity_id),
                        Company.organization_id == run.organization_id)
-                .order_by(OpportunityMatch.score.desc(), Company.legal_name)
+                .order_by(OpportunityMatch.rank, OpportunityMatch.score.desc(), Company.legal_name)
                 .limit(top_n)
             )
         ).scalars().all()
@@ -290,6 +296,25 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         return {"bids": len(ev.comparison_json["bids"]), "shortlisted": len(ev.shortlist_json),
                 "summary": ev.recommendation_text}
 
+    async def run_step(agent: str, inputs: dict) -> dict:
+        """Run another agent as one step of this run, with only that agent's own tools."""
+        step = AGENTS[agent]
+        sub = AgentContext(agent_run_id=run.id, agent_name=step.name, organization_id=run.organization_id, budget=parent_budget[0])
+        for tool_name in step.tools:
+            sub.register(tool_name, tools[tool_name])
+        return (await step(sub, step.input_schema.model_validate(inputs))).model_dump(mode="json")
+
+    async def merge_exact_duplicates() -> dict:
+        merged, skipped = await resolution_service.merge_exact_companies(db, run.organization_id, None)
+        return {"merged": merged, "skipped": skipped}
+
+    async def autopilot_settings() -> dict:
+        org = (await db.execute(select(Organization).where(Organization.id == run.organization_id))).scalar_one()
+        return {**AUTOPILOT_DEFAULTS, **(org.autopilot or {}), "research_available": bool(settings.anthropic_api_key)}
+
+    async def next_actions() -> list[dict]:
+        return await today_service.build(db, run.organization_id)
+
     async def scan_duplicates() -> int:
         return await resolution_service.scan(db, run.organization_id)
 
@@ -327,7 +352,7 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         )
         return req.id
 
-    return {
+    tools = {
         "fetch_developments": fetch_developments,
         "fetch_businesses": fetch_businesses,
         "upsert_development": upsert_development,
@@ -342,7 +367,12 @@ def _build_tools(db: AsyncSession, run: AgentRun) -> dict:
         "companies_to_research": companies_to_research,
         "look_up_company": look_up_company,
         "save_company_research": save_company_research,
+        "run_step": run_step,
+        "merge_exact_duplicates": merge_exact_duplicates,
+        "autopilot_settings": autopilot_settings,
+        "next_actions": next_actions,
     }
+    return tools
 
 
 async def enqueue(
@@ -457,7 +487,7 @@ async def _execute(factory: async_sessionmaker[AsyncSession], run_id: uuid.UUID)
                     max_seconds=(agent.max_seconds or settings.max_agent_seconds_per_run) * 4,
                 ),
             )
-            all_tools = _build_tools(db, run)
+            all_tools = _build_tools(db, run, ctx.budget)
             for tool_name in agent.tools:  # grant only what the agent declares
                 ctx.register(tool_name, all_tools[tool_name])
 
@@ -517,12 +547,20 @@ async def enqueue_scheduled(
 ) -> int:
     """Queue this interval's automatic discovery runs. Safe to call often:
     the idempotency key allows one run per agent per interval per organization."""
+    now = now or datetime.now(timezone.utc)
+    queued = 0
+    async with factory() as db:
+        # Autopilot: once a day for every organization that switched it on.
+        for org in (await db.execute(select(Organization).where(Organization.agents_paused.is_(False)))).scalars():
+            if (org.autopilot or {}).get("enabled"):
+                _, created = await enqueue(db, organization_id=org.id, agent="autopilot", inputs={},
+                                           idempotency_key=f"autopilot:{now:%Y-%m-%d}")
+                queued += created
+        await db.commit()
     hours = settings.discovery_interval_hours
     if hours <= 0:
-        return 0
-    now = now or datetime.now(timezone.utc)
+        return queued
     bucket = int(now.timestamp() // (hours * 3600))
-    queued = 0
     async with factory() as db:
         orgs = (
             await db.execute(select(Organization.id).where(Organization.agents_paused.is_(False)))

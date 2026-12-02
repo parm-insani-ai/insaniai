@@ -199,6 +199,17 @@ trusted extension, so the database owner can create it).
 - `revenue_records.earned_amount`, `agreement_note`,
   `collection_reference`.
 
+## Proactive features
+
+- `company_interests` — what a company answered about one opportunity
+  on its page (interested | not_interested), and who answered.
+- `companies.profile_confirmed_at`, `profile_confirmed_by`.
+- `developments.buyer_company_id`, `buyer_brief_created_at`.
+- `organizations.autopilot` — enabled, research dollars per day,
+  minimum project value.
+- `opportunity_matches.rank` — position on the shortlist; interested
+  companies first, then by score.
+
 ## Not yet used: PostGIS and pgvector
 
 The schema stores latitude/longitude as plain numerics and has no vector

@@ -433,3 +433,52 @@ decisions get a new numbered section.
   can reset another user's, which also unlocks it.
 - **Research budget per run** can be raised by the operator for one run,
   up to `RESEARCH_MAX_DOLLARS_PER_RUN` (default $25).
+
+## ADR 021 — Do the work for both sides: supplier pages, project briefs, autopilot
+
+- **Date:** 2026-12-02
+- **Status:** Accepted
+- **Why.** The product asked outsiders for effort before giving them
+  anything, and waited for the operator to push every step.
+- **Supplier page.** Each company has a private page (signed link, 60
+  days, no account) listing the real projects that fit what it does,
+  largest first, with one click for "interested" or "not for us". It can
+  correct its trades and agree to be emailed. Effects, all in code:
+  - "interested" puts the company first on that shortlist and marks it
+    interested; "not for us" removes it from that shortlist;
+  - the company's own statement of its trades replaces our guesses and
+    is stored at the `confirmed` tier;
+  - a ticked "you may email me" records express consent with who and
+    when. It never overrides an earlier unsubscribe.
+- **Project brief.** One link per project for the developer: every
+  inferred package with how many firms we can approach and how many are
+  already interested. They choose, per package, quotes now / needed but
+  not yet / not needed. The first answer stands. "Quotes now" confirms
+  the requirement, walks the opportunity to *buyer authorization
+  obtained*, and drafts the request for quotes with a scope paragraph
+  built from the public record and clearly marked as a draft to replace.
+- **Neither page shows a dollar estimate or names another company.**
+  Package estimates stay internal; a developer sees counts of firms, a
+  contractor sees projects.
+- **Outreach emails carry the company's page link** when the web app is
+  at a public address, so the ask becomes "see what fits you" rather than
+  "reply to us". Still drafted, still approved, still sent by the operator.
+- **Today page.** A deterministic list of next actions, rebuilt from
+  current state on every load: approvals, requests at a step needing a
+  person, unsent and unanswered messages, companies that said yes, the
+  largest projects whose developer has not been asked, the most-shortlisted
+  companies we know nothing about, duplicates.
+- **Autopilot (Agent 09).** Once a day when switched on, or on demand:
+  refresh projects and companies, merge exact-name company duplicates,
+  generate and rank opportunities for the largest projects, and research
+  the most-shortlisted unknown companies within a daily dollar budget. A
+  failing step is reported and the rest continue. It contacts nobody and
+  approves nothing.
+- **Policy change:** autopilot merges exact-name company duplicates
+  without asking (ADR 011 required a person). Only pairs whose
+  distinctive names are identical; project pairs still need a person.
+- **Limits.** Supplier and project links are signed tokens, not stored
+  ones: they cannot be cancelled one at a time. A supplier link dies if
+  the company is marked do-not-contact or inactive; a project link dies
+  if the developer is changed. Both pages only reach outsiders once the
+  app is hosted.

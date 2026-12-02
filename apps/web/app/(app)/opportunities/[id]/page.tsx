@@ -44,6 +44,9 @@ function MatchCard({ m, rank, d }: { m: Match; rank: number; d: OpportunityDetai
           <span className="mr-2 text-sm tabular-nums text-ink-faint">{rank}.</span>
           <span className="font-semibold">{m.company_name}</span>
           <span className="ml-2 text-sm text-ink-soft">{m.city || "Location unknown"}</span>
+          {m.risk_flags.includes("Said it is interested") && (
+            <span className="ml-2 rounded bg-brand-tint px-2 py-0.5 text-xs font-medium text-brand-dark">Said they want this</span>
+          )}
         </div>
         <div className="flex items-center gap-4 text-sm">
           <span>Match <strong className="tabular-nums">{pct(m.score)}</strong></span>

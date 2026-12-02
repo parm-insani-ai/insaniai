@@ -66,7 +66,7 @@ async def _rows(db: AsyncSession, records) -> list[OpportunityRow]:
             select(OpportunityMatch.opportunity_id, Company.legal_name, OpportunityMatch.score)
             .join(Company, Company.id == OpportunityMatch.company_id)
             .where(OpportunityMatch.opportunity_id.in_(ids))
-            .order_by(OpportunityMatch.opportunity_id, OpportunityMatch.score.desc(), Company.legal_name)
+            .order_by(OpportunityMatch.opportunity_id, OpportunityMatch.rank, OpportunityMatch.score.desc(), Company.legal_name)
         ):
             top.setdefault(opp_id, (name, value))
     return [
@@ -145,7 +145,7 @@ async def opportunity_detail(
             select(OpportunityMatch, Company)
             .join(Company, Company.id == OpportunityMatch.company_id)
             .where(OpportunityMatch.opportunity_id == opp.id, Company.organization_id == p.organization_id)
-            .order_by(OpportunityMatch.score.desc(), OpportunityMatch.evidence_completeness.desc(), Company.legal_name)
+            .order_by(OpportunityMatch.rank, OpportunityMatch.score.desc(), Company.legal_name)
         )
     ).all()
     org = (await db.execute(select(Organization).where(Organization.id == p.organization_id))).scalar_one()
@@ -289,40 +289,5 @@ async def merge_exact_company_duplicates(
     buildings, so those are always decided one by one. The record with more
     evidence is kept.
     """
-    candidates = (
-        await db.execute(
-            select(DuplicateCandidate)
-            .where(
-                DuplicateCandidate.organization_id == p.organization_id,
-                DuplicateCandidate.entity_type == "company",
-                DuplicateCandidate.status == "pending",
-                DuplicateCandidate.reason == "Similar name",
-                DuplicateCandidate.score >= 1,
-            )
-            .order_by(DuplicateCandidate.id)
-            .with_for_update()
-        )
-    ).scalars().all()
-    merged = skipped = 0
-    for cand in candidates:
-        current = (
-            await db.execute(select(DuplicateCandidate.status).where(DuplicateCandidate.id == cand.id))
-        ).scalar_one_or_none()
-        if current != "pending":  # an earlier merge in this loop removed one of its records
-            continue
-        evidence = dict(
-            (await db.execute(
-                select(Evidence.entity_id, func.count())
-                .where(Evidence.entity_type == "company",
-                       Evidence.entity_id.in_([cand.entity_a_id, cand.entity_b_id]))
-                .group_by(Evidence.entity_id)
-            )).all()
-        )
-        keep = max((cand.entity_a_id, cand.entity_b_id), key=lambda i: (evidence.get(i, 0), str(i)))
-        try:
-            async with db.begin_nested():
-                await resolution_service.merge(db, cand, keep, p.user_id)
-            merged += 1
-        except resolution_service.MergeConflict:
-            skipped += 1
+    merged, skipped = await resolution_service.merge_exact_companies(db, p.organization_id, p.user_id)
     return MergeExactResult(merged=merged, skipped=skipped)

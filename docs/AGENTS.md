@@ -141,6 +141,14 @@ models validated against the schemas in `packages/agent-schemas`.
   records, new signals, follow-ups due, coverage gaps by trade / region,
   overdue bids, potential duplicates.
 
+### Implemented (ADR 021)
+
+Agent 09 is the autopilot: it runs the other agents in order through a
+`run_step` tool (each step gets only its own tools), merges exact
+duplicates, and returns counts plus the first five items of the Today
+list. Stale-record detection and follow-up drafting are not implemented;
+follow-ups appear as Today items for a person.
+
 ## Agent run record
 
 Every invocation writes an `agent_runs` row:

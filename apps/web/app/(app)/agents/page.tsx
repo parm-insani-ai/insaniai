@@ -13,6 +13,13 @@ function summary(r: AgentRun) {
       `${o.skipped ? `, skipped ${o.skipped} (${String(o.skipped_reason).toLowerCase()})` : ""}` +
       `${o.duplicates_flagged ? `, ${o.duplicates_flagged} possible duplicates` : ""} (source: ${String(o.data_source).replace(/_/g, " ")})`;
   if (o.awaiting_approval) return "Waiting for an operator decision in Approvals";
+  if ("actions_waiting" in o) {
+    const failed = Object.entries((o.steps_failed ?? {}) as Record<string, string>).map(([k, v]) => `${k}: ${v}`);
+    return `${o.new_projects} new projects, ${o.new_companies} new companies, ${o.duplicates_merged} duplicates merged, ` +
+      `${o.opportunities_created} new opportunities, ${o.opportunities_ranked} ranked, ${o.companies_researched} researched ` +
+      `($${Number(o.research_dollars).toFixed(2)}). ${o.actions_waiting} action(s) on Today. Nobody was contacted.` +
+      `${failed.length ? ` Problems: ${failed.join("; ")}` : ""}`;
+  }
   if ("shortlisted" in o) return `${o.bids} bid(s) compared. ${o.summary}`;
   if ("companies_considered" in o) {
     const reasons = Object.entries((o.skipped_reasons ?? {}) as Record<string, string>).map(([c, r]) => `${c}: ${r}`);

@@ -33,7 +33,9 @@ and setup. Its credential is a signed token naming one contact. It can
 only suppress that contact, returns the same page for valid and invalid
 tokens after submission, and exposes no data.
 
-`/v1/public/procurement/*` serves buyers and suppliers. Each call carries
+`/v1/public/portal/*` serves a company's own page and a developer's
+project brief, each opened with a signed, expiring token naming one
+company or one project. `/v1/public/procurement/*` serves buyers and suppliers. Each call carries
 a link token that maps to one request (buyer) or one invitation
 (supplier). These routes are rate limited per address.
 

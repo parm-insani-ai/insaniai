@@ -335,6 +335,39 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [x] Buyer answers on their page and the opportunity advances by itself
 - [x] Upload and download on the operator, buyer and supplier pages
 
+## Proactive marketplace (2026-12-02)
+
+### Verified by automated tests (98 tests total)
+
+- [x] Supplier page: only fitting projects, no rivals and no money
+      shown; "interested" ranks the company first, "not for us" removes
+      it; self-stated trades stored as confirmed; ticked consent recorded
+      as express and never overrides an unsubscribe; do-not-contact
+      kills the link
+- [x] Project brief: counts only; many packages answered at once; first
+      answer stands; authorized packages get a drafted request; the link
+      dies if the developer is changed
+- [x] Today list contents and order; tenant isolation
+- [x] Autopilot: daily scheduling once per day; continues past a failed
+      source; researches only with a key and a budget, inside the
+      budget; contacts nobody
+- [x] Outreach carries the company's page link only when reachable
+
+### Verified in a browser on the full dataset
+
+- [x] Sign-in lands on Today; developer answers three packages and two
+      requests appear drafted; contractor marks projects and corrects
+      trades and the operator sees it; autopilot ran against the live
+      sources (6 new projects, 5,765 opportunities ranked)
+
+### Known gaps
+
+- [ ] Both pages are reachable by outsiders only once the app is hosted
+- [ ] No automatic follow-up drafts; follow-ups are Today items
+- [ ] Supplier and project links cannot be cancelled individually
+- [ ] The drafted request scope is a placeholder the operator must replace
+- [ ] A contractor's page lists at most 25 projects, largest first
+
 ## What is still missing, and why
 
 Needs something only the operator can provide:

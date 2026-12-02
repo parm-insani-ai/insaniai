@@ -39,7 +39,7 @@ const step = (name) => console.log("ok  " + name);
   await page.fill("[name=email]", "smoke@insani-test.com");
   await page.fill("[name=password]", "smoke-test-password-1");
   await page.click('button:has-text("Create administrator")');
-  await page.getByRole("heading", { name: "Overview" }).waitFor();
+  await page.getByRole("heading", { name: "Today" }).waitFor();
   step("first-time setup and sign-in");
 
   await nav("Agents");

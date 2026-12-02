@@ -11,6 +11,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
 )
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["API_PUBLIC_URL"] = "https://api.insani-test.com"
+os.environ["WEB_PUBLIC_URL"] = "https://app.insani-test.com"
 os.environ["DEVELOPMENT_SOURCE"] = "mock"
 os.environ["BUSINESS_SOURCE"] = "mock"
 os.environ["DISCOVERY_INTERVAL_HOURS"] = "0"

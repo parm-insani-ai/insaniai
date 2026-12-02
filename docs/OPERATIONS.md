@@ -18,6 +18,20 @@ always run `pip install -r requirements.txt`, `alembic upgrade head` and
 
 ## A normal working loop
 
+**Start on the Today page.** It lists what to do next, most valuable
+first, and each item has a button. Switch on the daily autopilot in
+Settings and most of steps 1 to 4 below happen without you.
+
+The two links that do the work for the other side:
+
+- **Developer's project brief** (Developments → open a project): name
+  the developer, copy the link, send it. They tick the packages they
+  want quotes on; each tick drafts a request for you.
+- **A company's own page** (Companies → open a company → Their page):
+  copy the link, send it. They mark projects "interested" or "not for
+  us", correct their trades, and can agree to be emailed.
+
+
 1. **Agents → discovery dev / discovery biz.** Refresh projects and
    companies. Safe to repeat; nothing is duplicated.
 2. **Data review.** Merge or dismiss possible duplicates.

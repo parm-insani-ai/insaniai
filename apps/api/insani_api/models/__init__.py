@@ -186,6 +186,8 @@ class Organization(Base):
     # Who outreach is from: legal_name, mailing_address, reply_email, phone. Required by
     # CASL on every commercial message, so nothing can be drafted until it is filled in.
     sender_profile: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+    # Autopilot: {"enabled": bool, "research_dollars_per_day": number, "min_project_value": number}.
+    autopilot: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
     users = relationship("User", back_populates="organization")
 
@@ -305,6 +307,10 @@ class Company(Base):
     # schema does not require pgvector at the ORM import level. The migration
     # adds the real pgvector column.
     description_summary: Mapped[str] = mapped_column(Text, default="")
+
+    # Set when the company itself confirmed its profile on its private page.
+    profile_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    profile_confirmed_by: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
 
     # Web research (agents/research.py). "" = never researched.
     researched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -428,6 +434,11 @@ class Development(Base):
     confidence: Mapped[str] = mapped_column(String(32), default=ConfidenceTier.INFERRED.value)
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dedupe_key: Mapped[str] = mapped_column(String(500), index=True, default="")
+    # The developer / owner, once an operator has identified them.
+    buyer_company_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", name="fk_developments_buyer_company", ondelete="SET NULL"), nullable=True
+    )
+    buyer_brief_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     participants = relationship("DevelopmentParticipant", back_populates="development", cascade="all, delete-orphan")
     milestones = relationship("ProjectMilestone", back_populates="development", cascade="all, delete-orphan")
@@ -580,6 +591,8 @@ class OpportunityMatch(Base):
         nullable=False,
     )
     score: Mapped[float] = mapped_column(Numeric(6, 3), nullable=False)
+    # Position on the shortlist (1 = first). Companies that said they are interested come first, then by score.
+    rank: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     evidence_completeness: Mapped[float] = mapped_column(Numeric(6, 3), default=0)
     explanation: Mapped[str] = mapped_column(Text, default="")
     # Per-factor values behind the score (null = unknown), for the explanation UI.
@@ -669,6 +682,22 @@ class ProcurementEvent(Base):
     buyer_approver_name: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
     buyer_change_request: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CompanyInterest(Base):
+    """What a company said about one opportunity on its private page."""
+
+    __tablename__ = "company_interests"
+    __table_args__ = (UniqueConstraint("company_id", "opportunity_id", name="uq_company_interest"),)
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    opportunity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("opportunities.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    response: Mapped[str] = mapped_column(String(32), nullable=False)  # interested | not_interested
+    responded_by: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
 
 
 class Attachment(Base):

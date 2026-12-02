@@ -105,6 +105,18 @@ def unsubscribe_link_is_public() -> bool:
     return bool(host) and host not in ("localhost", "127.0.0.1", "0.0.0.0", "::1") and not host.endswith(".local")
 
 
+def supplier_page_is_public() -> bool:
+    from insani_api.services import portal_service
+
+    return portal_service.web_is_public()
+
+
+def supplier_url(company_id: uuid.UUID) -> str:
+    from insani_api.services import portal_service
+
+    return portal_service.supplier_url(company_id)
+
+
 def sender_problem(org: Organization) -> str | None:
     missing = [f for f in SENDER_FIELDS if not str((org.sender_profile or {}).get(f) or "").strip()]
     return f"Sender details are incomplete in Settings (missing: {', '.join(missing)})" if missing else None
@@ -113,7 +125,12 @@ def sender_problem(org: Organization) -> str | None:
 def compose(comm: Communication, org: Organization) -> str:
     """The full text a recipient would receive."""
     s = org.sender_profile or {}
-    lines = [comm.body.strip(), "", DISCLOSURE[comm.purpose], "", "--", s.get("legal_name", ""), s.get("mailing_address", "")]
+    lines = [comm.body.strip()]
+    if comm.purpose == "supplier_interest" and comm.company_id and supplier_page_is_public():
+        # Give them something useful and a one-click way to answer, instead of asking for a reply.
+        lines += ["", "You can see this and the other Halifax projects that fit your work, and tell us in one click "
+                      f"which ones interest you (no account needed): {supplier_url(comm.company_id)}"]
+    lines += ["", DISCLOSURE[comm.purpose], "", "--", s.get("legal_name", ""), s.get("mailing_address", "")]
     lines.append(" · ".join(x for x in (s.get("reply_email", ""), s.get("phone", "")) if x))
     # Replying always works. The one-click link is added only when this server is
     # reachable from the internet; a link to localhost would be a dead unsubscribe.

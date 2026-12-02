@@ -10,6 +10,63 @@ import { DevelopmentMap } from "@/components/DevelopmentMap";
 const LIMIT = 50;
 const MAP_LIMIT = 1000;
 
+function BuyerBrief({ devId }: { devId: string }) {
+  const state = useApi<{ buyer: string; packages: number; answered: number; authorized: number }>(`/v1/developments/${devId}/buyer-brief`);
+  const [q, setQ] = useState("");
+  const found = useApi<Page<{ id: string; legal_name: string }>>(q.length >= 2 ? `/v1/companies?limit=6&q=${encodeURIComponent(q)}` : null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create(buyer_company_id: string) {
+    try {
+      const out = await post<{ token: string }>(`/v1/developments/${devId}/buyer-brief`, { buyer_company_id });
+      setUrl(`${window.location.origin}/p/project/${out.token}`);
+      setCopied(false);
+      setError(null);
+      setQ("");
+      await state.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create the brief");
+    }
+  }
+
+  async function addAndCreate() {
+    try {
+      const company = await post<{ id: string }>("/v1/companies", { legal_name: q.trim() });
+      await create(company.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add the company");
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-md border border-line p-3 text-sm">
+      <div><strong>Developer’s project brief</strong> <span className="text-ink-soft">— one link showing every package with the firms we can bring; they tick what they want quotes on.</span></div>
+      <ErrorNote message={error} />
+      {state.data?.buyer && (
+        <p className="mt-2 text-ink-soft">
+          Developer: <strong>{state.data.buyer}</strong> · answered {state.data.answered} of {state.data.packages} package(s), {state.data.authorized} authorized for quotes.
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input className="input w-64" placeholder={state.data?.buyer ? "Change the developer…" : "Who is the developer? Type a name"} value={q} onChange={(e) => setQ(e.target.value)} />
+        {found.data?.items.map((c) => <button key={c.id} className="btn" onClick={() => create(c.id)}>{c.legal_name}</button>)}
+        {q.trim().length >= 3 && found.data && !found.data.items.some((c) => c.legal_name.toLowerCase() === q.trim().toLowerCase()) && (
+          <button className="btn" onClick={addAndCreate}>Add “{q.trim()}” as a new company</button>
+        )}
+      </div>
+      {url && (
+        <div className="mt-2 rounded-md bg-brand-tint p-3">
+          <div className="break-all font-mono text-xs">{url}</div>
+          <button className="btn mt-2" onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); }}>{copied ? "Copied" : "Copy link"}</button>
+          <span className="ml-2 text-xs text-ink-soft">Valid for 60 days. Send it to the developer yourself.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DevelopmentsPage() {
   const [q, setQ] = useState("");
   const [order, setOrder] = useState("value");
@@ -20,6 +77,10 @@ export default function DevelopmentsPage() {
   const [adding, setAdding] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [generated, setGenerated] = useState<string | null>(null);
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("open");
+    if (wanted) api<Development>(`/v1/developments/${wanted}`).then(setOpen).catch(() => {});
+  }, []);
 
   const filters = `q=${encodeURIComponent(q)}&order=${order}${minValue ? `&min_value=${Number(minValue) || 0}` : ""}`;
   useEffect(() => setOffset(0), [filters]);
@@ -170,6 +231,7 @@ export default function DevelopmentsPage() {
               {generated === open.id ? "Queued — see Agents" : "Work out trade opportunities"}
             </button>
           </div>
+          <BuyerBrief devId={open.id} />
           <EvidenceList entityType="development" entityId={open.id} />
         </Drawer>
       )}

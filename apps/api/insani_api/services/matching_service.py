@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from insani_api.models import (
     Company,
     CompanyCapability,
+    CompanyInterest,
     Evidence,
     MarketplaceCategory,
     Opportunity,
@@ -230,23 +231,35 @@ async def match(
         for slug in c.trades:
             by_trade[slug].append(c)
 
+    # What companies told us on their own page: "not for us" removes them; "interested" puts them first.
+    said: dict[uuid.UUID, dict[uuid.UUID, str]] = defaultdict(dict)
+    opp_ids = [opp.id for opp, _, _ in rows]
+    if opp_ids:
+        for opp_id, company_id, answer in await db.execute(
+            select(CompanyInterest.opportunity_id, CompanyInterest.company_id, CompanyInterest.response)
+            .where(CompanyInterest.opportunity_id.in_(opp_ids))
+        ):
+            said[opp_id][company_id] = answer
     today = datetime.now(timezone.utc).date()
     out = {"opportunities": len(rows), "matched": 0, "without_candidates": 0, "matches_stored": 0}
     for opp, requirement, trade in rows:
         low, high = requirement.estimated_value_low, requirement.estimated_value_high
         package = float(low + high) / 2 if low is not None and high is not None else None
+        answers = said.get(opp.id, {})
         ranked = sorted(
-            ((score(c, trade, package, weights, today), c) for c in by_trade.get(trade, [])),
-            key=lambda item: (-item[0][0], -item[0][1], item[1].name),
+            ((score(c, trade, package, weights, today), c) for c in by_trade.get(trade, [])
+             if answers.get(c.id) != "not_interested"),
+            key=lambda item: (answers.get(item[1].id) != "interested", -item[0][0], -item[0][1], item[1].name),
         )[:top_n]
         await db.execute(delete(OpportunityMatch).where(OpportunityMatch.opportunity_id == opp.id))
-        for (value, completeness, features, missing, explanation), company in ranked:
+        for position, ((value, completeness, features, missing, explanation), company) in enumerate(ranked, start=1):
             db.add(
                 OpportunityMatch(
-                    opportunity_id=opp.id, company_id=company.id, score=value,
+                    opportunity_id=opp.id, company_id=company.id, score=value, rank=position,
                     evidence_completeness=completeness, explanation=explanation, features_json=features,
                     missing_qualifications_json=missing,
-                    risk_flags_json=["Thin evidence"] if completeness < 0.5 else [],
+                    risk_flags_json=(["Said it is interested"] if answers.get(company.id) == "interested" else [])
+                    + (["Thin evidence"] if completeness < 0.5 else []),
                     recommended_next_action=(
                         "Research this company before relying on the match" if completeness < 0.5 else ""
                     ),

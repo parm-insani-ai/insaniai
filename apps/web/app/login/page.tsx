@@ -31,7 +31,7 @@ export default function LoginPage() {
         ? await post<Tokens>("/v1/auth/bootstrap", f)
         : await post<Tokens>("/v1/auth/login", { email: f.email, password: f.password });
       saveTokens(tokens);
-      router.replace("/");
+      router.replace("/today");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {

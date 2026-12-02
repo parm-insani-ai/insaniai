@@ -46,6 +46,53 @@ function AuditLog() {
   );
 }
 
+type Autopilot = { enabled: boolean; research_dollars_per_day: number; min_project_value: number };
+
+function AutopilotEditor({ canEdit }: { canEdit: boolean }) {
+  const { data, error, reload } = useApi<Autopilot>("/v1/settings/autopilot");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  if (!data) return <ErrorNote message={error} />;
+  return (
+    <form
+      className="card p-4"
+      key={JSON.stringify(data)}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        try {
+          await api("/v1/settings/autopilot", { method: "PUT", body: JSON.stringify({
+            enabled: f.get("enabled") === "on",
+            research_dollars_per_day: Number(f.get("research_dollars_per_day")) || 0,
+            min_project_value: Number(f.get("min_project_value")) || 0,
+          }) });
+          setSaveError(null);
+          setSaved(true);
+          await reload();
+        } catch (err) {
+          setSaved(false);
+          setSaveError(err instanceof Error ? err.message : "Could not save");
+        }
+      }}
+    >
+      <ErrorNote message={saveError} />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="enabled" defaultChecked={data.enabled} disabled={!canEdit} />
+        Run every day: refresh projects and companies, merge exact duplicates, work out and rank opportunities
+      </label>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <label className="block"><span className="label">Research budget per day ($, 0 = none)</span><input name="research_dollars_per_day" className="input" inputMode="decimal" defaultValue={data.research_dollars_per_day} disabled={!canEdit} /></label>
+        <label className="block"><span className="label">Work out opportunities for projects worth at least ($)</span><input name="min_project_value" className="input" inputMode="numeric" defaultValue={data.min_project_value} disabled={!canEdit} /></label>
+      </div>
+      <p className="mt-3 text-xs text-ink-faint">
+        Autopilot never contacts anyone and never approves anything. It needs the agent worker window to be running.
+        Research spends real money (about $0.40 per company) and only runs if an AI key is set.
+      </p>
+      {canEdit && <div className="mt-3"><button className="btn btn-primary">Save autopilot settings</button>{saved && <span className="ml-2 text-xs text-brand-dark">Saved</span>}</div>}
+    </form>
+  );
+}
+
 function SenderEditor({ canEdit }: { canEdit: boolean }) {
   const { data, error, reload } = useApi<SenderProfile>("/v1/settings/sender-profile");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -210,6 +257,9 @@ export default function SettingsPage() {
       <p className="mt-2 text-xs text-ink-faint">
         Defaults are set on the server (apps/api/.env). A discovery run can name its source on the Agents page.
       </p>
+
+      <h2 className="mb-2 mt-8 text-sm font-semibold">Autopilot</h2>
+      <AutopilotEditor canEdit={isAdmin} />
 
       <h2 className="mb-2 mt-8 text-sm font-semibold">Outreach sender details</h2>
       <SenderEditor canEdit={isAdmin} />

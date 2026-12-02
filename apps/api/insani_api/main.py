@@ -27,6 +27,7 @@ from insani_api.routers import (
     operations,
     opportunities,
     outreach,
+    portals,
     procurement,
     review,
 )
@@ -93,6 +94,8 @@ app.include_router(outreach.router)
 app.include_router(procurement.router)
 app.include_router(procurement.public)
 app.include_router(admin.router)
+app.include_router(portals.router)
+app.include_router(portals.public)
 
 
 @app.get("/health")

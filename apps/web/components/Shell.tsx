@@ -8,6 +8,7 @@ import type { Overview, User } from "@/lib/types";
 import { human } from "./ui";
 
 export const NAV: { href: string; label: string; phase?: number }[] = [
+  { href: "/today", label: "Today" },
   { href: "/", label: "Overview" },
   { href: "/developments", label: "Developments" },
   { href: "/companies", label: "Companies" },
