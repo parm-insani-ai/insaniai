@@ -2,15 +2,15 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { publicApi } from "@/lib/api";
-import type { PublicRfq } from "@/lib/procurement";
-import { PublicPage, RfqBody } from "@/components/PublicPage";
+import { publicApi, publicUpload } from "@/lib/api";
+import type { FileInfo, PublicRfq } from "@/lib/procurement";
+import { FileLinks, PublicPage, RfqBody } from "@/components/PublicPage";
 import { ErrorNote, money } from "@/components/ui";
 
 type Bid = { total_price: string; inclusions: string; exclusions: string; notes: string; validity_days: number | null;
   declarations: Record<string, boolean>; submitted_by: string; submitted_at: string };
 type View = PublicRfq & { invited_company: string; open: boolean; invitation_status: string; declarations: Record<string, string>;
-  your_bid: Bid | null; answers: { question: string; answer: string }[]; your_questions: { question: string; answer: string }[] };
+  your_bid: Bid | null; your_files: FileInfo[]; answers: { question: string; answer: string }[]; your_questions: { question: string; answer: string }[] };
 
 export default function SupplierBidPage() {
   const { token } = useParams<{ token: string }>();
@@ -56,7 +56,7 @@ export default function SupplierBidPage() {
             Invitation to <strong>{view.invited_company}</strong>. Your bid is confidential: other invited companies cannot see it,
             and it stays sealed until bidding closes.
           </p>
-          <RfqBody r={view} />
+          <RfqBody r={view} token={token} />
 
           {view.answers.length > 0 && (
             <div className="card mt-4 p-5">
@@ -88,6 +88,33 @@ export default function SupplierBidPage() {
                 <button className="btn btn-primary">{b ? "Update bid" : "Submit bid"}</button>
                 {!b && <button type="button" className="btn ml-2" onClick={() => send("decline", {}, "")}>Decline this invitation</button>}
               </form>
+
+              {b && (
+                <div className="card mt-4 p-5">
+                  <h2 className="text-sm font-semibold">Documents with your bid</h2>
+                  <div className="mt-2"><FileLinks files={view.your_files} token={token} /></div>
+                  <input
+                    type="file"
+                    className="mt-3 text-sm"
+                    accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.dwg"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        await publicUpload("/v1/public/procurement/bid/attachments", token, file);
+                        setError(null);
+                        setDone("File attached.");
+                        await load();
+                      } catch (err) {
+                        setDone(null);
+                        setError(err instanceof Error ? err.message : "Upload failed");
+                      }
+                    }}
+                  />
+                  <p className="mt-2 text-xs text-ink-faint">PDF, PNG, JPG, DOCX, XLSX or DWG, up to 15 MB each. Sealed with your bid until bidding closes.</p>
+                </div>
+              )}
 
               <div className="card mt-4 p-5">
                 <h2 className="text-sm font-semibold">Ask a question</h2>

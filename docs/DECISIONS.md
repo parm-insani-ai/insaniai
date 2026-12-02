@@ -400,3 +400,36 @@ decisions get a new numbered section.
   mechanical equipment and generators, and a hit only shows the vendor
   was once paid for something described that way. Several material
   categories have no known supplier at all.
+
+## ADR 020 — Closing gaps: buyer confirmation, attachments, SMTP, lockout
+
+- **Date:** 2026-12-02
+- **Status:** Accepted
+- **The buyer confirms the need themselves.** An operator creates a
+  private link; on it the named buyer says the need is real and quotes
+  may be collected, or real but not yet, or not needed. The first answer
+  stands. "Authorized" moves the opportunity to *buyer authorization
+  obtained* and changes the requirement from `inferred` to `confirmed`;
+  "not needed" disqualifies it. This replaces operator-asserted stage
+  moves as the evidence that a buyer agreed (manual moves remain
+  possible and are audited).
+- **Attachments** live in a folder on the server (`UPLOAD_DIR`) under
+  random names. Type is decided from the file's leading bytes against a
+  short allow-list (PDF, PNG, JPG, DOCX, XLSX, DWG); 15 MB each, 20 per
+  request or bid; always served as a download, never rendered. Request
+  files are part of what the buyer approves, so adding or removing one
+  voids their sign-off, and they freeze on issue. Bid files are sealed
+  with the bid: only that supplier can fetch them until bidding closes.
+  Not scanned for viruses. Object storage (S3) is not used.
+- **SMTP provider.** `EMAIL_PROVIDER=smtp` sends an approved message
+  through the operator's own mail server, with a correlation header. It
+  is used only when `EXTERNAL_ACTIONS_ENABLED=true`. A failed send fails
+  the approval and records nothing as sent. Credentials are never sent
+  over an unencrypted connection. Tested against a mail server run
+  inside the test suite; never against a real mailbox.
+- **Sign-in lockout.** Five wrong passwords in a row lock an account for
+  15 minutes; the response is the same as a wrong password. Users can
+  change their own password (signing out other sessions) and an admin
+  can reset another user's, which also unlocks it.
+- **Research budget per run** can be raised by the operator for one run,
+  up to `RESEARCH_MAX_DOLLARS_PER_RUN` (default $25).

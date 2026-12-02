@@ -6,7 +6,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from insani_api.core.db import get_db
 from insani_api.core.security import Principal, current_principal, require_writer
 from insani_api.models import (
+    Attachment,
     Bid,
     BidEvaluation,
     Clarification,
@@ -25,6 +27,8 @@ from insani_api.models import (
     Transaction,
 )
 from insani_api.routers.auth import limiter
+from insani_api.core.config import settings
+from insani_api.services import attachment_service as files
 from insani_api.services import orchestrator
 from insani_api.services import procurement_service as ps
 
@@ -69,6 +73,13 @@ class FeeAgreement(BaseModel):
 
 class FeeStep(BaseModel):
     reference: str = Field(default="", max_length=255)
+
+
+class BuyerAnswer(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    name: str = Field(min_length=2, max_length=255)
+    response: Literal["authorized", "need_only", "not_needed"]
+    note: str = Field(default="", max_length=4000)
 
 
 class TokenBody(BaseModel):
@@ -162,9 +173,13 @@ async def _detail(db: AsyncSession, event: ProcurementEvent) -> dict:
         "buyer_approved_at": event.buyer_approved_at, "buyer_approver_name": event.buyer_approver_name,
         "buyer_change_request": event.buyer_change_request, "issued_at": event.issued_at, "closed_at": event.closed_at,
         "bids_sealed": sealed, **(await ps.context(db, event)),
+        "attachments": [files.describe(a) for a in await files.listing(db, "procurement_event", event.id)],
         "invitations": [
             {"id": inv.id, "company_id": inv.company_id, "company": name, "status": inv.status,
              "has_bid": inv.company_id in bids,
+             # Bid documents are sealed with the bid.
+             "bid_attachments": [] if sealed or inv.company_id not in bids else
+                                [files.describe(a) for a in await files.listing(db, "bid", bids[inv.company_id].id)],
              # Amounts stay hidden from everyone until bidding has closed.
              "bid_id": None if sealed or inv.company_id not in bids else bids[inv.company_id].id,
              "total_price": None if sealed or inv.company_id not in bids else bids[inv.company_id].total_price}
@@ -205,6 +220,96 @@ async def create_event(opp_id: uuid.UUID, p: Principal = Depends(require_writer)
     except ps.ProcurementError as exc:
         raise _fail(exc)
     return await _detail(db, event)
+
+
+@router.post("/opportunities/{opp_id}/buyer-confirmation-link")
+async def buyer_confirmation_link(opp_id: uuid.UUID, p: Principal = Depends(require_writer), db: AsyncSession = Depends(get_db)) -> dict:
+    """Returns the buyer's confirmation token once. Any earlier link stops working."""
+    try:
+        return {"buyer_token": await ps.confirmation_link(db, await _opp(db, opp_id, p), p.user_id)}
+    except ps.ProcurementError as exc:
+        raise _fail(exc)
+
+
+@router.get("/opportunities/{opp_id}/buyer")
+async def buyer_state(opp_id: uuid.UUID, p: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)) -> dict:
+    row = (
+        await db.execute(
+            select(ProcurementRequirement, Company.legal_name)
+            .join(Opportunity, Opportunity.requirement_id == ProcurementRequirement.id)
+            .outerjoin(Company, Company.id == ProcurementRequirement.buyer_company_id)
+            .where(Opportunity.id == opp_id, Opportunity.organization_id == p.organization_id)
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    req, name = row
+    return {"buyer": name or "", "link_created": bool(req.buyer_token_hash), "response": req.buyer_response,
+            "response_label": ps.BUYER_RESPONSES.get(req.buyer_response, ""), "responder": req.buyer_responder_name,
+            "note": req.buyer_response_note, "responded_at": req.buyer_responded_at}
+
+
+async def _upload(upload: UploadFile) -> bytes:
+    limit = settings.max_upload_mb * 1024 * 1024
+    data = await upload.read(limit + 1)  # never read more than the limit into memory
+    if len(data) > limit:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"The file is larger than {settings.max_upload_mb} MB")
+    return data
+
+
+def _download(att: Attachment) -> Response:
+    return Response(
+        files.read(att), media_type="application/octet-stream",  # always a download, never rendered in the browser
+        headers={"Content-Disposition": f'attachment; filename="{att.filename}"', "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post("/procurement-events/{event_id}/attachments")
+async def add_event_attachment(event_id: uuid.UUID, file: UploadFile = File(...), p: Principal = Depends(require_writer), db: AsyncSession = Depends(get_db)) -> dict:
+    event = await _event(db, event_id, p)
+    if event.status not in ps.EDITABLE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Files can only be added before the request is issued")
+    try:
+        await files.store(db, organization_id=p.organization_id, owner_type="procurement_event", owner_id=event.id,
+                          filename=file.filename or "file", data=await _upload(file), user_id=p.user_id)
+    except files.AttachmentError as exc:
+        raise HTTPException(422, str(exc))
+    await ps.void_buyer_approval(db, event, p.user_id, "a file was added")
+    return await _detail(db, event)
+
+
+@router.delete("/procurement-events/{event_id}/attachments/{attachment_id}")
+async def remove_event_attachment(event_id: uuid.UUID, attachment_id: uuid.UUID, p: Principal = Depends(require_writer), db: AsyncSession = Depends(get_db)) -> dict:
+    event = await _event(db, event_id, p)
+    if event.status not in ps.EDITABLE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Files can only be removed before the request is issued")
+    att = (
+        await db.execute(select(Attachment).where(Attachment.id == attachment_id, Attachment.owner_type == "procurement_event", Attachment.owner_id == event.id))
+    ).scalar_one_or_none()
+    if att is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    await files.remove(db, att)
+    await ps.void_buyer_approval(db, event, p.user_id, "a file was removed")
+    return await _detail(db, event)
+
+
+@router.get("/attachments/{attachment_id}")
+async def download_attachment(attachment_id: uuid.UUID, p: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)) -> Response:
+    att = (
+        await db.execute(select(Attachment).where(Attachment.id == attachment_id, Attachment.organization_id == p.organization_id))
+    ).scalar_one_or_none()
+    if att is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    if att.owner_type == "bid":
+        # A bid's documents are sealed until bidding has closed, like its price.
+        status_ = (
+            await db.execute(
+                select(ProcurementEvent.status).join(Bid, Bid.procurement_event_id == ProcurementEvent.id).where(Bid.id == att.owner_id)
+            )
+        ).scalar_one_or_none()
+        if status_ != "closed":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Bid documents are sealed until bidding has closed")
+    return _download(att)
 
 
 @router.get("/procurement-events")
@@ -378,9 +483,42 @@ async def revenue(p: Principal = Depends(current_principal), db: AsyncSession = 
 
 
 # ── Public links: the token is the only credential ──────────────────
-def _rfq(event: ProcurementEvent, ctx: dict) -> dict:
+async def _rfq(db: AsyncSession, event: ProcurementEvent) -> dict:
     return {"title": event.title, "scope_summary": event.scope_summary, "requirements_text": event.requirements_text,
-            "submission_deadline": event.submission_deadline, **ctx}
+            "submission_deadline": event.submission_deadline, **(await ps.context(db, event)),
+            "attachments": [files.describe(a) for a in await files.listing(db, "procurement_event", event.id)]}
+
+
+@public.get("/confirm")
+@limiter.limit("60/minute")
+async def buyer_confirm_view(request: Request, token: str = Query(min_length=10, max_length=200), db: AsyncSession = Depends(get_db)) -> dict:
+    """What the buyer is being asked: is this inferred need real, and may quotes be collected?"""
+    try:
+        req, opp = await ps.requirement_for_buyer(db, token)
+    except ps.Forbidden as exc:
+        raise _fail(exc)
+    from insani_api.models import Development, MarketplaceCategory
+
+    dev, cat = (
+        await db.execute(
+            select(Development, MarketplaceCategory)
+            .where(Development.id == req.development_id, MarketplaceCategory.id == req.marketplace_category_id)
+        )
+    ).one()
+    return {"project_name": dev.name, "project_address": dev.address or "", "category": cat.name,
+            "marketplace": cat.category_type, "choices": ps.BUYER_RESPONSES, "response": req.buyer_response,
+            "responder": req.buyer_responder_name}
+
+
+@public.post("/confirm")
+@limiter.limit("20/minute")
+async def buyer_confirm(request: Request, body: BuyerAnswer, db: AsyncSession = Depends(get_db)) -> dict:
+    try:
+        req, opp = await ps.requirement_for_buyer(db, body.token)
+        first = await ps.buyer_respond(db, req, opp, response=body.response, name=body.name, note=body.note)
+    except (ps.Forbidden, ps.ProcurementError) as exc:
+        raise _fail(exc)
+    return {"recorded": True, "already_answered": not first, "response": req.buyer_response}
 
 
 @public.get("/buyer")
@@ -390,7 +528,7 @@ async def buyer_view(request: Request, token: str = Query(min_length=10, max_len
         event = await ps.event_for_buyer(db, token)
     except ps.Forbidden as exc:
         raise _fail(exc)
-    return {**_rfq(event, await ps.context(db, event)), "status": event.status,
+    return {**(await _rfq(db, event)), "status": event.status,
             "approved_at": event.buyer_approved_at, "approved_by": event.buyer_approver_name}
 
 
@@ -437,9 +575,11 @@ async def supplier_view(request: Request, token: str = Query(min_length=10, max_
         )
     ).scalars().all()
     company = (await db.execute(select(Company.legal_name).where(Company.id == inv.company_id))).scalar_one()
+    mine = await ps.own_bid(db, inv)
     return {
-        **_rfq(event, await ps.context(db, event)), "invited_company": company, "open": ps.is_open(event),
-        "invitation_status": inv.status, "declarations": ps.DECLARATIONS, "your_bid": _own(await ps.own_bid(db, inv)),
+        **(await _rfq(db, event)), "invited_company": company, "open": ps.is_open(event),
+        "invitation_status": inv.status, "declarations": ps.DECLARATIONS, "your_bid": _own(mine),
+        "your_files": [files.describe(a) for a in await files.listing(db, "bid", mine.id)] if mine else [],
         # Published answers go to everyone and never say who asked. Unpublished ones only to the asker.
         "answers": [{"question": q.question, "answer": q.answer} for q in questions if q.published],
         "your_questions": [{"question": q.question, "answer": q.answer if q.answered_at else ""}
@@ -492,3 +632,46 @@ async def supplier_question(request: Request, body: Question, db: AsyncSession =
     except (ps.Forbidden, ps.Gone, ps.ProcurementError) as exc:
         raise _fail(exc)
     return {"received": True}
+
+
+@public.post("/bid/attachments")
+@limiter.limit("30/minute")
+async def supplier_upload(request: Request, token: str = Form(min_length=10, max_length=200), file: UploadFile = File(...), db: AsyncSession = Depends(get_db)) -> dict:
+    """Attach a document to your own bid. Submit the bid first; closes with the deadline."""
+    try:
+        inv, event = await ps.invitation_for(db, token)
+        if not ps.is_open(event):
+            raise ps.Gone("The closing date has passed; files can no longer be added")
+        bid = await ps.own_bid(db, inv)
+        if bid is None:
+            raise ps.ProcurementError("Submit your bid first, then attach files to it")
+        att = await files.store(db, organization_id=event.organization_id, owner_type="bid", owner_id=bid.id,
+                                filename=file.filename or "file", data=await _upload(file))
+    except (ps.Forbidden, ps.Gone, ps.ProcurementError) as exc:
+        raise _fail(exc)
+    except files.AttachmentError as exc:
+        raise HTTPException(422, str(exc))
+    return files.describe(att)
+
+
+@public.get("/attachments/{attachment_id}")
+@limiter.limit("60/minute")
+async def public_download(request: Request, attachment_id: uuid.UUID, token: str = Query(min_length=10, max_length=200), db: AsyncSession = Depends(get_db)) -> Response:
+    """A buyer may fetch the request's files; a supplier the request's files and its own bid's files. Nothing else."""
+    allowed: set[tuple[str, uuid.UUID]] = set()
+    try:
+        event = await ps.event_for_buyer(db, token)
+        allowed.add(("procurement_event", event.id))
+    except ps.Forbidden:
+        try:
+            inv, event = await ps.invitation_for(db, token)
+        except ps.Forbidden as exc:
+            raise _fail(exc)
+        allowed.add(("procurement_event", event.id))
+        mine = await ps.own_bid(db, inv)
+        if mine:
+            allowed.add(("bid", mine.id))
+    att = (await db.execute(select(Attachment).where(Attachment.id == attachment_id))).scalar_one_or_none()
+    if att is None or (att.owner_type, att.owner_id) not in allowed:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This link cannot be used for that file")
+    return _download(att)

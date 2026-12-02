@@ -42,6 +42,7 @@ export default function AgentsPage() {
   const [source, setSource] = useState("hrm_all");
   const [bizSource, setBizSource] = useState("ns_tenders");
   const [batch, setBatch] = useState("10");
+  const [spend, setSpend] = useState("2");
   const [oppMinValue, setOppMinValue] = useState("10000000");
   const [markets, setMarkets] = useState<string[]>(["trade"]);
   const [minValue, setMinValue] = useState("1000000");
@@ -166,9 +167,14 @@ export default function AgentsPage() {
                     onChange={(e) => setBatch(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                   />
                 </label>
+                <label className="mt-2 block">
+                  <span className="label">Spend up to ($)</span>
+                  <input className="input" inputMode="decimal" value={spend} onChange={(e) => setSpend(e.target.value.replace(/[^0-9.]/g, "").slice(0, 6))} />
+                </label>
                 <p className="mt-1 text-xs text-ink-faint">
-                  Takes companies not yet researched, most public awards first. Each run stops at the server’s
-                  dollar cap. {overview.data?.companies_researched ?? 0} researched so far.
+                  Takes companies not yet researched, most public awards first, at about $0.40 each. The run stops
+                  before it would pass this amount (the server allows up to $25 per run).{" "}
+                  {overview.data?.companies_researched ?? 0} researched so far.
                 </p>
                 {overview.data && !overview.data.research_configured && (
                   <p className="mt-1 text-xs text-bad">
@@ -192,7 +198,7 @@ export default function AgentsPage() {
                         : a.name === "market_intelligence"
                           ? { min_value: Number(oppMinValue) || 0, marketplaces: markets.length ? markets : ["trade"] }
                           : a.name === "research_companies"
-                          ? { limit: Math.min(100, Math.max(1, Number(batch) || 10)) }
+                          ? { limit: Math.min(100, Math.max(1, Number(batch) || 10)), max_dollars: Math.max(0.5, Number(spend) || 2) }
                           : {},
                 })
               }

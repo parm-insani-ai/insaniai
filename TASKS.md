@@ -313,14 +313,50 @@ Status codes: `[ ]` todo · `[~]` in progress · `[x]` done and verified ·
 - [ ] The known weaknesses listed in `docs/SECURITY.md`
 - [ ] The app has never been hosted or used by an outside party
 
-## What is still simulated or missing, across all phases
+## Gap closing (2026-12-02)
 
-- No email sending and no mailbox reading
-- No file attachments
-- Trade packages, package values and most company trades are inferences
-- Company coverage is public-tender winners and suppliers only
-- Developers (buyers) are not known from the data
-- Only 3 companies have been researched on the web
+### Verified by automated tests (92 tests total)
+
+- [x] Lockout after five wrong passwords; password change signs out
+      other sessions; admin reset unlocks; roles and tenants enforced
+- [x] A research run can be given a larger budget, up to the ceiling
+- [x] SMTP: a message is really delivered to a mail server run inside
+      the test; nothing is sent while external actions are off; a failed
+      send leaves the message awaiting approval
+- [x] Buyer confirmation: first answer stands; "authorized" moves the
+      stage and marks the requirement confirmed; forged and superseded
+      links fail
+- [x] Attachments: disguised and oversized files refused; names cannot
+      escape the folder; changing files voids buyer sign-off; a supplier
+      cannot fetch another's bid file; bid files sealed until close
+
+### Verified in a browser
+
+- [x] Buyer answers on their page and the opportunity advances by itself
+- [x] Upload and download on the operator, buyer and supplier pages
+
+## What is still missing, and why
+
+Needs something only the operator can provide:
+
+- [!] **Hosting.** Buyer and supplier links work only on this computer.
+      The Docker files remain unbuilt and unrun.
+- [!] **A real mailbox for sending**, and the anti-spam (CASL) review
+      before switching it on. SMTP has never been tried on a real server.
+- [!] **A fuller company list** (paid directory, association list, or the
+      provincial registry). Coverage is public-award winners only.
+- [!] **Money for research.** 3 of about 1,150 companies are researched.
+
+Not built:
+
+- [ ] Reading a mailbox (replies are logged by hand)
+- [ ] Alerts by email or pager
+- [ ] Virus scanning of uploads; object storage
+- [ ] Automatic linking of a site's planning file and permit
+- [ ] Multi-round bidding and addenda
+- [ ] Multi-factor sign-in; "forgot password" by email
+- [ ] Measured accuracy of AI research and AI drafting
+- [ ] Windows backup script is still unrun; no independent security review
 
 ## Legacy retirement
 

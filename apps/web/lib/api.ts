@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Tokens } from "./types";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const ACCESS = "insani.access";
 const REFRESH = "insani.refresh";
 
@@ -40,7 +40,7 @@ function describe(detail: unknown, fallback: string): string {
 
 async function raw(path: string, init: RequestInit, token: string | null) {
   const headers = new Headers(init.headers);
-  if (init.body) headers.set("Content-Type", "application/json");
+  if (typeof init.body === "string") headers.set("Content-Type", "application/json"); // file uploads set their own
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
     return await fetch(`${API}${path}`, { ...init, headers });
@@ -87,6 +87,37 @@ export async function publicApi<T>(path: string, body?: unknown): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, describe(data?.detail, `Request failed (${res.status})`));
   return data as T;
+}
+
+/** Upload one file as multipart form data (signed-in operator). */
+export const upload = <T,>(path: string, file: File) => {
+  const form = new FormData();
+  form.append("file", file);
+  return api<T>(path, { method: "POST", body: form });
+};
+
+/** Upload one file from a buyer or supplier page; the link's token goes in the form. */
+export async function publicUpload<T>(path: string, token: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("token", token);
+  form.append("file", file);
+  const res = await raw(path, { method: "POST", body: form }, null);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, describe(data?.detail, `Upload failed (${res.status})`));
+  return data as T;
+}
+
+/** Download a file that needs the operator's sign-in, then hand it to the browser. */
+export async function download(path: string, filename: string) {
+  const res = await raw(path, {}, sessionStorage.getItem(ACCESS));
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, describe(data?.detail, `Download failed (${res.status})`));
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export const patch = <T,>(path: string, body: unknown) =>

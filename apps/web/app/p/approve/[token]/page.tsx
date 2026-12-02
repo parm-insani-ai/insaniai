@@ -40,7 +40,7 @@ export default function BuyerApprovalPage() {
             Please review this request for quotes. If you approve it, it will be sent to the invited contractors
             exactly as shown. Approving does not commit you to accept any bid.
           </p>
-          <RfqBody r={view} />
+          <RfqBody r={view} token={token} />
           {done && <div role="status" className="mt-4 rounded-md bg-brand-tint px-3 py-2 text-sm text-brand-dark">{done}</div>}
           {view.approved_at ? (
             <p className="mt-4 text-sm">Approved by <strong>{view.approved_by}</strong>. Nothing more is needed from you here.</p>

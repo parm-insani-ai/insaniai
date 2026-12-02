@@ -95,6 +95,9 @@ function ProcurementBox({ d, onChange }: { d: OpportunityDetail; onChange: () =>
   const [error, setError] = useState<string | null>(null);
   const [buyer, setBuyer] = useState<string | null>(null);
   const canStart = ["buyer_authorization_obtained", "procurement_preparation"].includes(d.stage);
+  const state = useApi<{ buyer: string; link_created: boolean; response: string; response_label: string; responder: string; note: string }>(`/v1/opportunities/${d.id}/buyer`);
+  const [confirmUrl, setConfirmUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   async function run(fn: () => Promise<unknown>) {
     try {
@@ -103,7 +106,7 @@ function ProcurementBox({ d, onChange }: { d: OpportunityDetail; onChange: () =>
     } catch (e) {
       setError(e instanceof Error ? e.message : "Request failed");
     }
-    await event.reload();
+    await Promise.all([event.reload(), state.reload()]);
     onChange();
   }
 
@@ -133,8 +136,32 @@ function ProcurementBox({ d, onChange }: { d: OpportunityDetail; onChange: () =>
                 Set buyer: {c.legal_name}
               </button>
             ))}
-            {buyer && <span className="text-brand-dark">Buyer set: {buyer}</span>}
+            {(buyer || state.data?.buyer) && <span className="text-brand-dark">Buyer: {buyer ?? state.data?.buyer}</span>}
           </div>
+          {state.data?.response ? (
+            <p className="mt-3 rounded-md bg-brand-tint px-3 py-2 text-brand-dark">
+              {state.data.responder} answered on their confirmation page: “{state.data.response_label}”.
+              {state.data.note && ` Note: ${state.data.note}`}
+            </p>
+          ) : state.data?.buyer ? (
+            <div className="mt-3">
+              <button className="btn" onClick={() => run(async () => {
+                const out = await post<{ buyer_token: string }>(`/v1/opportunities/${d.id}/buyer-confirmation-link`);
+                setConfirmUrl(`${window.location.origin}/p/confirm/${out.buyer_token}`);
+                setCopied(false);
+              })}>
+                {state.data.link_created ? "Create a new confirmation link" : "Ask the buyer to confirm (create link)"}
+              </button>
+              <span className="ml-2 text-xs text-ink-faint">The buyer says on a private page whether they need this and whether you may collect quotes. Their answer moves the stage.</span>
+              {confirmUrl && (
+                <div className="mt-2 rounded-md bg-brand-tint p-3">
+                  <div className="break-all font-mono text-xs">{confirmUrl}</div>
+                  <button className="btn mt-2" onClick={async () => { await navigator.clipboard.writeText(confirmUrl); setCopied(true); }}>{copied ? "Copied" : "Copy link"}</button>
+                  <span className="ml-2 text-xs text-ink-soft">Shown once. Send it to the buyer yourself.</span>
+                </div>
+              )}
+            </div>
+          ) : null}
           <button className="btn btn-primary mt-3" disabled={!canStart}
             onClick={() => run(() => post(`/v1/opportunities/${d.id}/procurement-event`))}>
             Start request for quotes

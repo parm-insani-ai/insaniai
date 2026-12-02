@@ -22,6 +22,8 @@ class ResearchInput(BaseModel):
     limit: int = Field(default=10, ge=1, le=100)
     # Research exactly these companies instead (also re-researches them).
     company_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    # Spend up to this much in this run (still limited by the server's ceiling). None = the default cap.
+    max_dollars: float | None = Field(default=None, gt=0, le=1000)
 
 
 class ResearchOutput(BaseModel):
@@ -50,6 +52,8 @@ class CompanyResearchAgent(Agent[ResearchInput, ResearchOutput]):
     async def run(self, ctx: AgentContext, inputs: ResearchInput) -> ResearchOutput:
         out = ResearchOutput()
         started = time.monotonic()
+        if inputs.max_dollars is not None:
+            ctx.budget.max_dollars = min(inputs.max_dollars, settings.research_max_dollars_per_run)
         companies = await ctx.tool(
             "companies_to_research", limit=inputs.limit, company_ids=[str(i) for i in inputs.company_ids]
         )

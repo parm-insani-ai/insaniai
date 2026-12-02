@@ -83,6 +83,24 @@ class Settings(BaseSettings):
     max_agent_dollars_per_run: float = 2.0
     max_agent_seconds_per_run: int = 120
 
+    # Uploaded files (request documents, bid documents). A folder on this machine.
+    upload_dir: str = "uploads"
+    max_upload_mb: int = 15
+
+    # Outbound email by SMTP (EMAIL_PROVIDER=smtp). Used only when EXTERNAL_ACTIONS_ENABLED is true.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+
+    # Sign-in lockout
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+
+    # Company research: the most one run may spend when the operator asks for a larger batch.
+    research_max_dollars_per_run: float = 25.0
+
     # Safety switches
     external_actions_enabled: bool = False  # outbound email etc. stay off until explicitly enabled
     rate_limit_enabled: bool = True

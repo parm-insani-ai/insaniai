@@ -375,10 +375,13 @@ async def on_approved(db: AsyncSession, comm: Communication, providers: dict) ->
     if provider is None or not settings.external_actions_enabled:
         comm.status = "approved"  # nothing is sent by the system; an operator sends it and records that
         return {"sent": False, "reason": "No email provider is enabled; send manually and mark it sent"}
-    result = await provider(
-        {"to": contact.email, "from": org.sender_profile.get("reply_email"), "subject": comm.subject,
-         "body": compose(comm, org), "correlation_id": str(comm.id)}
-    )
+    try:
+        result = await provider(
+            {"to": contact.email, "from": org.sender_profile.get("reply_email"), "subject": comm.subject,
+             "body": compose(comm, org), "correlation_id": str(comm.id)}
+        )
+    except Exception as exc:  # the mail server said no: nothing was sent, so nothing is recorded as sent
+        raise OutreachRefused(f"The email could not be sent ({type(exc).__name__}: {exc}). It is still awaiting approval.") from exc
     await _mark_sent(db, comm, "provider", None)
     comm.external_message_id = str(result.get("external_message_id", ""))[:255]
     return {"sent": True, "external_message_id": comm.external_message_id, "correlation_id": str(comm.id)}

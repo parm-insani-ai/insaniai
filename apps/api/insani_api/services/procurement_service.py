@@ -133,6 +133,74 @@ async def set_buyer(db: AsyncSession, opp: Opportunity, company_id: uuid.UUID, c
     await db.flush()
 
 
+# ── The buyer's own confirmation of the need ────────────────────────
+CONFIRM_LINK_DAYS = 30
+CONFIRM_FROM_STAGES = ("matched", "pending_verification", "buyer_contacted")
+BUYER_RESPONSES = {
+    "authorized": "Yes, we need this, and you may collect quotes for us",
+    "need_only": "Yes, we need this, but do not collect quotes yet",
+    "not_needed": "No, we do not need this",
+}
+
+
+async def confirmation_link(db: AsyncSession, opp: Opportunity, user_id) -> str:
+    """A fresh private link on which the buyer says whether the inferred need is real. Returned once."""
+    req = (await db.execute(select(ProcurementRequirement).where(ProcurementRequirement.id == opp.requirement_id))).scalar_one()
+    if req.buyer_company_id is None:
+        raise ProcurementError("Set the buyer for this opportunity first")
+    if req.buyer_response:
+        raise ProcurementError("The buyer has already answered")
+    if opp.stage not in CONFIRM_FROM_STAGES:
+        raise ProcurementError("A confirmation link can be created once companies have been ranked for this opportunity")
+    raw, req.buyer_token_hash = new_token()
+    req.buyer_token_expires_at = _now() + timedelta(days=CONFIRM_LINK_DAYS)
+    for stage in ("pending_verification", "buyer_contacted"):
+        if opp.stage in ("matched", "pending_verification") and opp.stage != stage:
+            await opportunity_state.transition(db, opp, stage, actor_user_id=user_id, note="Buyer confirmation link created")
+    db.add(AuditLog(organization_id=opp.organization_id, actor_user_id=user_id, action="opportunity.buyer_link_created",
+                    entity_type="opportunity", entity_id=opp.id))
+    await db.flush()
+    return raw
+
+
+async def requirement_for_buyer(db: AsyncSession, token: str) -> tuple[ProcurementRequirement, Opportunity]:
+    found = (
+        await db.execute(
+            select(ProcurementRequirement, Opportunity)
+            .join(Opportunity, Opportunity.requirement_id == ProcurementRequirement.id)
+            .where(ProcurementRequirement.buyer_token_hash == hash_token(token))
+            .with_for_update(of=ProcurementRequirement)
+        )
+    ).first() if token else None
+    if found is None or not found[0].buyer_token_expires_at or found[0].buyer_token_expires_at < _now():
+        raise Forbidden("This link is not valid or has expired")
+    return found
+
+
+async def buyer_respond(db: AsyncSession, req: ProcurementRequirement, opp: Opportunity, *, response: str, name: str, note: str) -> bool:
+    """Record the buyer's answer. Returns False if they had already answered (nothing changes)."""
+    if req.buyer_response:
+        return False
+    if response not in BUYER_RESPONSES:
+        raise ProcurementError("Unknown answer")
+    req.buyer_response, req.buyer_responder_name = response, name.strip()[:255]
+    req.buyer_response_note, req.buyer_responded_at = note.strip()[:4000], _now()
+    said = f"{req.buyer_responder_name} answered on the buyer confirmation page: {BUYER_RESPONSES[response]}"
+    if response == "not_needed":
+        await opportunity_state.transition(db, opp, "disqualified", note=said)
+    else:
+        # No longer an inference: the named buyer confirmed it directly.
+        req.requirement_tier = opp.confidence = "confirmed"
+        if opp.stage == "buyer_contacted":
+            await opportunity_state.transition(db, opp, "demand_verified", note=said)
+        if response == "authorized" and opp.stage == "demand_verified":
+            await opportunity_state.transition(db, opp, "buyer_authorization_obtained", note=said)
+    db.add(AuditLog(organization_id=opp.organization_id, action="opportunity.buyer_responded", entity_type="opportunity",
+                    entity_id=opp.id, after_json={"response": response, "by": req.buyer_responder_name}, note=said[:500]))
+    await db.flush()
+    return True
+
+
 async def create_event(db: AsyncSession, opp: Opportunity, user_id) -> ProcurementEvent:
     if opp.stage not in START_STAGES:
         raise ProcurementError(
@@ -168,6 +236,14 @@ async def edit_event(db: AsyncSession, event: ProcurementEvent, changes: dict[st
         event.buyer_approved_at, event.buyer_approver_name, event.status = None, "", "draft"
     db.add(_audit(event, "procurement.edited", user_id, fields=sorted(k for k, v in changes.items() if v is not None)))
     await db.flush()
+
+
+async def void_buyer_approval(db: AsyncSession, event: ProcurementEvent, user_id, why: str) -> None:
+    """The buyer approved a different package (text or files); their approval no longer applies."""
+    if event.buyer_approved_at is not None:
+        event.buyer_approved_at, event.buyer_approver_name, event.status = None, "", "draft"
+        db.add(_audit(event, "procurement.buyer_approval_voided", user_id, reason=why))
+        await db.flush()
 
 
 def _ready_problems(event: ProcurementEvent, invitations: int | None = None) -> list[str]:

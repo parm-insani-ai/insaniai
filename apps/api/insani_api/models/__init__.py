@@ -204,6 +204,9 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(32), default=UserRole.OPERATOR.value, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Sign-in lockout: consecutive wrong passwords, and until when sign-in is refused.
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     organization = relationship("Organization", back_populates="users")
 
@@ -510,6 +513,14 @@ class ProcurementRequirement(Base):
     estimated_timing_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     estimated_timing_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # The buyer's own answer, given on their private confirmation page.
+    buyer_token_hash: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
+    buyer_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    buyer_response: Mapped[str] = mapped_column(String(32), default="", server_default="", nullable=False)  # authorized | need_only | not_needed
+    buyer_responder_name: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
+    buyer_response_note: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    buyer_responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     development = relationship("Development", back_populates="requirements")
 
 
@@ -658,6 +669,28 @@ class ProcurementEvent(Base):
     buyer_approver_name: Mapped[str] = mapped_column(String(255), default="", server_default="", nullable=False)
     buyer_change_request: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Attachment(Base):
+    """A file on a request for quotes (owner_type "procurement_event") or on a bid ("bid")."""
+
+    __tablename__ = "attachments"
+    __table_args__ = (Index("ix_attachments_owner", "owner_type", "owner_id"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    owner_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Random name of the file inside UPLOAD_DIR; never derived from the user's filename.
+    storage_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class Clarification(Base):

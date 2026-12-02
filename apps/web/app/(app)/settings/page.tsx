@@ -80,7 +80,7 @@ function SenderEditor({ canEdit }: { canEdit: boolean }) {
       <p className="mt-1 text-xs text-ink-faint">
         Sending: {data.email_provider === "mock" || !data.external_actions_enabled
           ? "the system does not send email. Approved messages are sent by you from your own email, then marked as sent."
-          : `enabled through ${data.email_provider}.`}
+          : `ON. Approving a message sends it immediately through ${data.email_provider.toUpperCase()}.`}
       </p>
       {!data.unsubscribe_link_public && (
         <p className="mt-1 text-xs text-warn">
@@ -167,6 +167,7 @@ export default function SettingsPage() {
   const isAdmin = me.data?.role === "admin";
   const users = useApi<User[]>(isAdmin ? "/v1/users" : null);
   const [error, setError] = useState<string | null>(null);
+  const [passwordNote, setPasswordNote] = useState<string | null>(null);
 
   async function change(id: string, body: unknown) {
     try {
@@ -223,6 +224,28 @@ export default function SettingsPage() {
         </>
       )}
 
+      <h2 className="mb-2 mt-8 text-sm font-semibold">Your password</h2>
+      <form
+        className="card grid items-end gap-3 p-4 md:grid-cols-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          try {
+            await post("/v1/auth/change-password", Object.fromEntries(new FormData(form)));
+            form.reset();
+            setError(null);
+            setPasswordNote("Password changed. Other devices have been signed out.");
+          } catch (err) {
+            setPasswordNote(null);
+            setError(err instanceof Error ? err.message : "Could not change password");
+          }
+        }}
+      >
+        <label className="block"><span className="label">Current password</span><input name="current_password" type="password" className="input" required autoComplete="current-password" /></label>
+        <label className="block"><span className="label">New password (12+)</span><input name="new_password" type="password" className="input" required minLength={12} autoComplete="new-password" /></label>
+        <div><button className="btn">Change password</button>{passwordNote && <span className="ml-2 text-xs text-brand-dark">{passwordNote}</span>}</div>
+      </form>
+
       <h2 className="mb-2 mt-8 text-sm font-semibold">Users</h2>
       {!isAdmin && me.data && <div className="card"><Empty>Only an administrator can manage users.</Empty></div>}
       {isAdmin && (
@@ -252,6 +275,24 @@ export default function SettingsPage() {
                       </td>
                       <td className="td"><Badge value={u.is_active ? "active" : "deactivated"} tone={u.is_active ? "good" : "bad"} /></td>
                       <td className="td text-right">
+                        {!self && (
+                          <button
+                            className="btn mr-2"
+                            onClick={async () => {
+                              const pw = window.prompt(`New password for ${u.name} (12 or more characters). This also unlocks the account and signs them out.`);
+                              if (!pw) return;
+                              try {
+                                await post(`/v1/users/${u.id}/reset-password`, { new_password: pw });
+                                setError(null);
+                                setPasswordNote(`Password reset for ${u.name}.`);
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : "Could not reset");
+                              }
+                            }}
+                          >
+                            Reset password
+                          </button>
+                        )}
                         {!self && (
                           <button className={`btn ${u.is_active ? "btn-danger" : ""}`} onClick={() => change(u.id, { is_active: !u.is_active })}>
                             {u.is_active ? "Deactivate" : "Reactivate"}

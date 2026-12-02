@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { api, patch, post, useApi } from "@/lib/api";
+import { api, download, patch, post, upload, useApi } from "@/lib/api";
 import type { ProcurementEvent } from "@/lib/procurement";
 import type { Company, Page } from "@/lib/types";
 import { Badge, ErrorNote, Field, human, money, when } from "@/components/ui";
@@ -97,6 +97,32 @@ export default function ProcurementEventPage() {
           {editable && <button className="btn btn-primary">Save</button>}
           {editable && e.buyer_approved_at && <span className="ml-2 text-xs text-warn">Saving a change cancels the buyer’s sign-off; they will need to approve again.</span>}
         </form>
+        <div className="mt-4 border-t border-line pt-3">
+          <div className="label">Documents (drawings, specifications)</div>
+          {e.attachments.length === 0 && <p className="text-sm text-ink-faint">None attached.</p>}
+          <ul className="space-y-1 text-sm">
+            {e.attachments.map((f) => (
+              <li key={f.id} className="flex items-center gap-3">
+                <button className="text-brand underline" onClick={() => run(() => download(`/v1/attachments/${f.id}`, f.filename))}>{f.filename}</button>
+                <span className="text-xs text-ink-faint">{Math.max(1, Math.round(f.size_bytes / 1024))} KB</span>
+                {editable && <button className="text-xs text-bad underline" onClick={() => run(() => api(`${base}/attachments/${f.id}`, { method: "DELETE" }))}>Remove</button>}
+              </li>
+            ))}
+          </ul>
+          {editable && (
+            <input
+              type="file"
+              className="mt-2 text-sm"
+              accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.dwg"
+              onChange={(ev) => {
+                const file = ev.target.files?.[0];
+                ev.target.value = "";
+                if (file) void run(() => upload(`${base}/attachments`, file), "File attached.");
+              }}
+            />
+          )}
+          <p className="mt-1 text-xs text-ink-faint">PDF, PNG, JPG, DOCX, XLSX or DWG, up to 15 MB each. The buyer and every invited company can download these.</p>
+        </div>
       </Section>
 
       <Section title="2. Buyer sign-off">
@@ -207,7 +233,12 @@ export default function ProcurementEventPage() {
                         <td className="td text-right tabular-nums">{money(b.total_price)}</td>
                         <td className="td text-right tabular-nums">{b.vs_median_pct == null ? "—" : `${b.vs_median_pct > 0 ? "+" : ""}${b.vs_median_pct}%`}</td>
                         <td className="td text-ink-soft">{b.validity_days ? `${b.validity_days} days` : "—"}</td>
-                        <td className="td text-xs text-ink-soft">{[...b.flags, b.exclusions && `Excludes: ${b.exclusions}`].filter(Boolean).join(" · ") || "None"}</td>
+                        <td className="td text-xs text-ink-soft">
+                          {[...b.flags, b.exclusions && `Excludes: ${b.exclusions}`].filter(Boolean).join(" · ") || "None"}
+                          {e.invitations.find((i) => i.bid_id === b.bid_id)?.bid_attachments.map((f) => (
+                            <button key={f.id} className="ml-2 text-brand underline" onClick={() => run(() => download(`/v1/attachments/${f.id}`, f.filename))}>{f.filename}</button>
+                          ))}
+                        </td>
                         <td className="td text-right">
                           {!e.award && e.opportunity_stage === "evaluation_completed" && (
                             <button className="btn" onClick={() => {

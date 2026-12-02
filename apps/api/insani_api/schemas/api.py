@@ -65,6 +65,15 @@ class UserCreate(BaseModel):
 
 
 # ── Core entities ───────────────────────────────────────────────────
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=12, max_length=200)
+
+
+class PasswordReset(BaseModel):
+    new_password: str = Field(min_length=12, max_length=200)
+
+
 class UserUpdate(BaseModel):
     role: Optional[RoleLiteral] = None
     is_active: Optional[bool] = None

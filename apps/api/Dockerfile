@@ -12,7 +12,7 @@ COPY alembic.ini .
 COPY alembic ./alembic
 COPY insani_api ./insani_api
 
-RUN useradd --create-home --uid 10001 insani
+RUN useradd --create-home --uid 10001 insani && mkdir -p /app/uploads && chown insani /app/uploads
 USER insani
 
 EXPOSE 8000

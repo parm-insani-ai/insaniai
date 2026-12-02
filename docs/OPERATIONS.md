@@ -51,7 +51,9 @@ Alerts are shown in the console only. Nothing emails or pages you.
 
 ## Backups
 
-The database is the only thing that needs backing up.
+Two things need backing up: the database, and the `uploads` folder
+(`apps/api/uploads`), which holds request and bid documents. The scripts
+below cover the database only; copy the folder alongside each backup.
 
 - Linux / macOS: `DATABASE_URL=... scripts/backup.sh backups`
 - Windows: `.\scripts\backup.ps1` (asks for the database password)
@@ -92,6 +94,32 @@ Before exposing it:
       chosen and the anti-spam (CASL) review is done
 - [ ] Legal review of the outreach wording, the consent bases you rely
       on, and the fee agreement process
+
+## Turning on email sending
+
+Off by default. To have **Approve** on an outreach message send it at
+once from your own mailbox, set in `apps/api/.env` and restart:
+
+```
+EMAIL_PROVIDER=smtp
+SMTP_HOST=<your provider's SMTP server>
+SMTP_PORT=587
+SMTP_USERNAME=<mailbox>
+SMTP_PASSWORD=<app password>
+EXTERNAL_ACTIONS_ENABLED=true
+```
+
+Settings then shows "Sending: ON". Do this only after the anti-spam
+review; every approved message goes out immediately. Tested against a
+test mail server only, never a real mailbox: send the first one to
+yourself.
+
+## Accounts
+
+Five wrong passwords lock an account for 15 minutes. Settings has a form
+to change your own password, and a **Reset password** button beside each
+other user (admins only), which also unlocks them. There is no "forgot
+password" email; if the only admin is locked out, wait 15 minutes.
 
 ## Costs that are not obvious
 

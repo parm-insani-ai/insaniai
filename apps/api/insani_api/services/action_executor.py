@@ -13,6 +13,7 @@ from typing import Awaitable, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from insani_api.adapters.communication import smtp_email
 from insani_api.core.config import settings
 from insani_api.models import (
     AgentRun,
@@ -43,10 +44,10 @@ async def _diagnostic_echo(db: AsyncSession, req: ApprovalRequest) -> dict:
     return {"echo": req.proposed_action_json.get("message", "")}
 
 
-# Real email providers, by EMAIL_PROVIDER name. None is built yet: until one is
-# added *and* EXTERNAL_ACTIONS_ENABLED is true, approving a message only marks
-# it approved, and an operator sends it by hand.
-EMAIL_PROVIDERS: dict[str, Callable[[dict], Awaitable[dict]]] = {}
+# Email providers, by EMAIL_PROVIDER name. A provider is used only when it is
+# selected *and* EXTERNAL_ACTIONS_ENABLED is true; otherwise approving a message
+# only marks it approved, and an operator sends it by hand.
+EMAIL_PROVIDERS: dict[str, Callable[[dict], Awaitable[dict]]] = {"smtp": smtp_email.send}
 
 
 async def _communication_send(db: AsyncSession, req: ApprovalRequest) -> dict:

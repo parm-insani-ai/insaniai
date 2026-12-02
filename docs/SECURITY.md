@@ -168,8 +168,12 @@ A review by the author of the code, not an independent audit.
 
 - Console tokens live in `sessionStorage` (ADR 008); an XSS bug would
   expose them.
-- No multi-factor sign-in, no account lockout (rate limiting only) and no
-  password-reset flow; an admin must create a new user.
+- No multi-factor sign-in and no self-service "forgot password"; an
+  admin resets passwords. (Account lockout was added on 2026-12-02.)
+- Uploaded files are type-checked but not virus-scanned, and sit
+  unencrypted on the server's disk.
+- Link tokens for file downloads travel in the URL and may appear in
+  server logs.
 - Rate limits and request counters are held in memory per process, so
   they reset on restart and are not shared between API processes.
 - The audit trail cannot be changed through the API, but anyone with

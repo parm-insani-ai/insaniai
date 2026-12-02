@@ -1,9 +1,12 @@
+export type FileInfo = { id: string; filename: string; size_bytes: number; media_type: string };
+
 export type Invitation = {
   id: string;
   company_id: string;
   company: string;
   status: string;
   has_bid: boolean;
+  bid_attachments: FileInfo[];
   bid_id: string | null;
   total_price: string | null;
 };
@@ -37,6 +40,7 @@ export type ProcurementEvent = {
   project_name: string;
   project_address: string;
   trade: string;
+  attachments: FileInfo[];
   invitations: Invitation[];
   questions: { id: string; question: string; answer: string; published: boolean }[];
   evaluation: { comparison: { median_price: number | null; bids: ComparedBid[] }; summary: string } | null;
@@ -57,4 +61,5 @@ export type PublicRfq = {
   project_name: string;
   project_address: string;
   trade: string;
+  attachments: FileInfo[];
 };

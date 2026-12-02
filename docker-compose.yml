@@ -31,6 +31,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - insani-uploads:/app/uploads
     ports:
       - "8000:8000"
 
@@ -54,3 +56,4 @@ services:
 
 volumes:
   insani-db:
+  insani-uploads:

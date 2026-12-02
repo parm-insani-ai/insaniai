@@ -35,6 +35,8 @@ from insani_api.schemas.api import (
     TokenResponse,
     UserCreate,
     UserUpdate,
+    PasswordChange,
+    PasswordReset,
     UserOut,
 )
 from insani_api.services import ingest_service
@@ -110,8 +112,21 @@ async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends
         await db.execute(select(User).where(User.email == body.email.lower()))
     ).scalar_one_or_none()
     ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
-    if not user or not ok or not user.is_active:
+    now = datetime.now(timezone.utc)
+    if user and user.locked_until and user.locked_until > now:
+        # Same answer as a wrong password, so a locked account is not revealed to a guesser.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    if not user or not ok or not user.is_active:
+        if user and user.is_active:
+            user.failed_logins += 1
+            if user.failed_logins >= settings.login_max_failures:
+                user.locked_until = now + timedelta(minutes=settings.login_lock_minutes)
+                user.failed_logins = 0
+                db.add(AuditLog(organization_id=user.organization_id, action="user.locked", entity_type="user",
+                                entity_id=user.id, note=f"{settings.login_max_failures} wrong passwords in a row"))
+            await db.commit()  # the count must survive the 401 below
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    user.failed_logins, user.locked_until = 0, None
     return await _issue_tokens(db, user, request)
 
 
@@ -229,3 +244,39 @@ async def update_user(
     await db.flush()
     await db.refresh(user)
     return user
+
+
+async def _revoke_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
+    await db.execute(update(RefreshToken).where(RefreshToken.user_id == user_id).values(is_revoked=True))
+
+
+@router.post("/auth/change-password", status_code=204)
+@limiter.limit("10/minute")
+async def change_password(
+    request: Request, body: PasswordChange, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)
+):
+    """Change your own password. Signs out every other session."""
+    user = (await db.execute(select(User).where(User.id == principal.user_id))).scalar_one()
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Current password is wrong")
+    user.password_hash = hash_password(body.new_password)
+    await _revoke_sessions(db, user.id)
+    db.add(AuditLog(organization_id=principal.organization_id, actor_user_id=user.id, action="user.password_changed",
+                    entity_type="user", entity_id=user.id))
+
+
+@router.post("/users/{user_id}/reset-password", status_code=204, tags=["Users"])
+async def reset_password(
+    user_id: uuid.UUID, body: PasswordReset, principal: Principal = Depends(require_admin), db: AsyncSession = Depends(get_db)
+):
+    """An admin sets a new password for someone else, unlocks them and signs them out everywhere."""
+    user = (
+        await db.execute(select(User).where(User.id == user_id, User.organization_id == principal.organization_id))
+    ).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    user.password_hash = hash_password(body.new_password)
+    user.failed_logins, user.locked_until = 0, None
+    await _revoke_sessions(db, user.id)
+    db.add(AuditLog(organization_id=principal.organization_id, actor_user_id=principal.user_id, action="user.password_reset",
+                    entity_type="user", entity_id=user.id))
