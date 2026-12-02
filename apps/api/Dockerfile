@@ -1,4 +1,4 @@
-# Insani API and agent worker (same image, different command).
+# Mardana API and agent worker (same image, different command).
 # NOT YET BUILT OR RUN by the author: no Docker daemon was available. See docs/OPERATIONS.md.
 FROM python:3.12-slim
 

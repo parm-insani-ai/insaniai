@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM entities for Insani.
+"""SQLAlchemy ORM entities for Mardana.
 
 Grouped here as one module for V1. Split per entity when it grows past
 ~1500 lines. Every entity mirrors `docs/DATABASE.md`.

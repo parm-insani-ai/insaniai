@@ -15,7 +15,7 @@ import anthropic
 from insani_api.adapters.llm.company_research import FALLBACK_BETA, estimate_dollars, make_client
 from insani_api.core.config import settings
 
-SYSTEM_PROMPT = """You draft short, plain business emails for a Halifax construction marketplace called Insani.
+SYSTEM_PROMPT = """You draft short, plain business emails for a Halifax construction marketplace called Mardana.
 
 The email asks a company whether it would want to hear about a possible piece of work. Write like a person, not marketing.
 

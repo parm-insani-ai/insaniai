@@ -147,7 +147,7 @@ async def test_smtp_sends_only_when_enabled_and_reports_failure_honestly(client,
     env = mail_server.messages[0]
     raw = env.content.decode()
     assert env.rcpt_tos == ["info@newcomer.ca"] and env.mail_from == "hello@insani-test.com"
-    assert f"X-Insani-Correlation-Id: {second['id']}" in raw and "not a tender" in raw and "unsubscribe" in raw
+    assert f"X-Mardana-Correlation-Id: {second['id']}" in raw and "not a tender" in raw and "unsubscribe" in raw
     sent = (await client.get(f"/v1/communications/{second['id']}", headers=admin)).json()
     assert (sent["status"], sent["sent_method"]) == ("sent", "provider")
 

@@ -203,7 +203,7 @@ async def fetch_businesses(
     """(company records, vendors skipped as possible private individuals)."""
     since = (datetime.now(timezone.utc) - timedelta(days=365 * since_years)).strftime("%Y-%m-%d")
     owns = client is None
-    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "insani-api/0.2"})
+    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "open-data-client/0.2"})
     rows: list[dict[str, Any]] = []
     try:
         offset = 0
@@ -243,7 +243,7 @@ def awards_url(vendor: str) -> str:
 async def fetch_awards(vendor: str, limit: int = 30, client: httpx.AsyncClient | None = None) -> list[dict[str, Any]]:
     """The most recent construction awards recorded under exactly this vendor spelling."""
     owns = client is None
-    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "insani-api/0.2"})
+    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "open-data-client/0.2"})
     try:
         resp = await client.get(
             DATASET_URL,
@@ -335,7 +335,7 @@ def aggregate_suppliers(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]
 async def fetch_suppliers(since_years: int = 5, client: httpx.AsyncClient | None = None) -> tuple[list[dict[str, Any]], int]:
     since = (datetime.now(timezone.utc) - timedelta(days=365 * since_years)).strftime("%Y-%m-%d")
     owns = client is None
-    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "insani-api/0.2"})
+    client = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, headers={"User-Agent": "open-data-client/0.2"})
     rows: list[dict[str, Any]] = []
     try:
         offset = 0

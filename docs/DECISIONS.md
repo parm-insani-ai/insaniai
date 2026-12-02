@@ -1,4 +1,4 @@
-# Insani — Architecture Decision Records
+# Mardana — Architecture Decision Records
 
 **Last updated:** 2026-11-27
 

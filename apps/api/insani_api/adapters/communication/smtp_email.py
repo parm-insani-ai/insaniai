@@ -32,7 +32,7 @@ def _send_blocking(payload: dict[str, Any]) -> str:
     message["From"], message["To"], message["Subject"] = sender, payload["to"], payload["subject"]
     message["Message-ID"] = make_msgid(idstring=str(payload.get("correlation_id", ""))[:40] or None)
     # Lets us tie a bounce or reply back to the message we recorded.
-    message["X-Insani-Correlation-Id"] = str(payload.get("correlation_id", ""))
+    message["X-Mardana-Correlation-Id"] = str(payload.get("correlation_id", ""))
     message.set_content(payload["body"])
 
     implicit_tls = settings.smtp_port == 465

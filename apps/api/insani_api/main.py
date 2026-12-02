@@ -1,4 +1,4 @@
-"""Insani API — FastAPI application entrypoint.
+"""Mardana API — FastAPI application entrypoint.
 
 Phase 1 shell: configuration, structured logging, CORS, security headers,
 a /health endpoint, and the v1 routers. Agent runs execute in a separate
@@ -61,7 +61,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Insani API",
+    title="Mardana API",
     description="Agentic construction commerce marketplace — operator API",
     version="0.1.0-phase1",
     lifespan=lifespan,
@@ -110,7 +110,7 @@ async def health() -> JSONResponse:
     return JSONResponse(
         {
             "status": "healthy" if db_status == "connected" else "degraded",
-            "service": "insani-api",
+            "service": "mardana-api",
             "version": "0.1.0-phase1",
             "environment": settings.env,
             "database": db_status,
@@ -121,7 +121,7 @@ async def health() -> JSONResponse:
 @app.get("/")
 async def root() -> dict[str, str]:
     return {
-        "service": "insani-api",
+        "service": "mardana-api",
         "docs": "/docs",
         "health": "/health",
     }

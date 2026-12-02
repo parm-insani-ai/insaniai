@@ -1,4 +1,4 @@
-# Insani — Agent Specifications
+# Mardana — Agent Specifications
 
 **Last updated:** 2026-11-27
 

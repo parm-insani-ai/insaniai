@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Back up the Insani database to a single file.
+# Back up the Mardana database to a single file.
 #   scripts/backup.sh [output-directory]
 # Reads the connection from DATABASE_URL (the same value the API uses).
 set -euo pipefail

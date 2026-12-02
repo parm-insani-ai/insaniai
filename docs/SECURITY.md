@@ -1,4 +1,4 @@
-# Insani — Security & Compliance
+# Mardana — Security & Compliance
 
 **Last updated:** 2026-11-27
 
@@ -42,7 +42,7 @@ a link token that maps to one request (buyer) or one invitation
 - **Role-based access control.** Roles: `admin`, `operator`,
   `business_dev`, `procurement`, `read_only`.
 - **Organization-level data isolation.** Every row the UI can query is
-  scoped by `organization_id` (Insani-side tenant). External companies
+  scoped by `organization_id` (Mardana-side tenant). External companies
   do not share this tenant boundary — they are external records, not
   tenants.
 - **Row-level secrecy for bids.** A bidder can only see their own bid.
@@ -85,7 +85,7 @@ Two gates in order:
   and expiry (if applicable).
 - Every outbound commercial electronic message carries sender ID,
   mailing address, and an unsubscribe mechanism.
-- Unsubscribes are honoured within 10 business days (Insani's
+- Unsubscribes are honoured within 10 business days (Mardana's
   adapter does it in real time).
 
 ## Agent guardrails

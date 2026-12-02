@@ -288,7 +288,7 @@ export default function ProcurementEventPage() {
             )}
             {e.fee?.collection_reference && <span className="text-sm text-ink-soft">Paid: {e.fee.collection_reference}</span>}
           </div>
-          <p className="mt-2 text-xs text-ink-faint">Insani records these steps. It does not create invoices or take payment.</p>
+          <p className="mt-2 text-xs text-ink-faint">Mardana records these steps. It does not create invoices or take payment.</p>
         </Section>
       )}
     </>

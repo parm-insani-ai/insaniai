@@ -1,12 +1,22 @@
-# Claude working notes — Insani
+# Claude working notes — Mardana
 
 This document tells Claude Code (and any contributing engineer) how to work on
 this repository. It is the first thing to read before writing code, and it is
 updated as decisions evolve.
 
+## Name
+
+The product is called **Mardana**. Everything a person sees says Mardana:
+the console, the buyer and supplier pages, emails, and the documentation.
+
+Internal identifiers were deliberately left as they were, so existing
+installs and commands keep working: the Python package `insani_api`, the
+database and role `insani`, and the repository and folder names. Do not
+rename those in passing; it would need a migration plan.
+
 ## Product
 
-Insani is an **agentic construction commerce marketplace**. It discovers
+Mardana is an **agentic construction commerce marketplace**. It discovers
 construction developments, discovers qualified businesses, matches them,
 and originates transactions. The V1 target market is Halifax Regional
 Municipality, Nova Scotia.
@@ -17,7 +27,7 @@ Full product spec: see `docs/PRODUCT.md`.
 
 ```
 /apps
-  /api            FastAPI backend (new Insani product)
+  /api            FastAPI backend (new Mardana product)
   /web            Next.js + TypeScript operator UI (new)
 /packages
   /shared-types   TypeScript types shared by apps/web

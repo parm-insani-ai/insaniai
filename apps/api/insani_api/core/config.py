@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     email_provider: str = "mock"
     postmark_api_key: str = ""
     resend_api_key: str = ""
-    email_from: str = "insani@example.com"
+    email_from: str = "mardana@example.com"
 
     # Agent budgets
     max_agent_dollars_per_run: float = 2.0

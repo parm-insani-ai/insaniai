@@ -1,16 +1,16 @@
-# Insani — Product Specification (V1)
+# Mardana — Product Specification (V1)
 
 **Last updated:** 2026-11-27
 
 ## Vision
 
 Build an **autonomous commercial intelligence and transaction origination
-network** for construction. Insani discovers developments, identifies
+network** for construction. Mardana discovers developments, identifies
 procurement requirements, finds qualified businesses, matches both parties,
-and facilitates transactions. Unlike traditional marketplaces, Insani
+and facilitates transactions. Unlike traditional marketplaces, Mardana
 generates value **before** either side registers.
 
-The V1 product is a **private operating system** used by Insani's internal
+The V1 product is a **private operating system** used by Mardana's internal
 team to manage the marketplace through AI agents.
 
 ## Core principles

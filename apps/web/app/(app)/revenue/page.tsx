@@ -18,7 +18,7 @@ export default function RevenuePage() {
   ];
   return (
     <>
-      <PageHeader title="Revenue" sub="A fee counts under each step it has reached. These are records you entered; Insani does not invoice or take payment." />
+      <PageHeader title="Revenue" sub="A fee counts under each step it has reached. These are records you entered; Mardana does not invoice or take payment." />
       <ErrorNote message={error} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {tiles.map(([label, value]) => (

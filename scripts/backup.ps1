@@ -1,4 +1,4 @@
-# Back up the Insani database to a single file (Windows).
+# Back up the Mardana database to a single file (Windows).
 #   .\scripts\backup.ps1 [-OutDir backups] [-Database insani] [-User insani]
 # Asks for the database password. Not yet run on Windows by the author; see docs/OPERATIONS.md.
 param([string]$OutDir = "backups", [string]$Database = "insani", [string]$User = "insani", [string]$PgBin = "C:\Program Files\PostgreSQL\16\bin")

@@ -1,4 +1,4 @@
-# Insani — Database Schema
+# Mardana — Database Schema
 
 **Last updated:** 2026-11-27
 
@@ -16,7 +16,7 @@ All tables use:
 
 | Entity                | Purpose                                                    |
 | --------------------- | ---------------------------------------------------------- |
-| `organizations`       | Insani-side tenant boundary                                |
+| `organizations`       | Mardana-side tenant boundary                                |
 | `users`               | Internal operators (role-scoped)                           |
 | `companies`           | External orgs (buyer / seller / dev / contractor)          |
 | `company_capabilities`| Services, products, qualifications, geographic coverage   |

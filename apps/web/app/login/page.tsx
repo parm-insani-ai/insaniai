@@ -44,7 +44,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6">
         <div>
           <div className="text-xl font-semibold tracking-tight">
-            insani<span className="text-brand">.</span>
+            mardana<span className="text-brand">.</span>
           </div>
           <p className="mt-1 text-sm text-ink-soft">
             {setup ? "First-time setup: create the administrator account." : "Operator sign-in"}

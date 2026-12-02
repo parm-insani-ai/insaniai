@@ -6,7 +6,7 @@ import type { FileInfo, PublicRfq } from "@/lib/procurement";
 export function PublicPage({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
-      <div className="mb-6 text-lg font-semibold tracking-tight">insani<span className="text-brand">.</span></div>
+      <div className="mb-6 text-lg font-semibold tracking-tight">mardana<span className="text-brand">.</span></div>
       {children}
       <p className="mt-10 text-xs text-ink-faint">This page was opened from a private link. Do not forward it.</p>
     </div>

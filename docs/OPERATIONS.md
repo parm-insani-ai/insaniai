@@ -1,4 +1,4 @@
-# Insani — Operator guide
+# Mardana — Operator guide
 
 How to run, look after and recover the system. Written for the person
 operating it, not for developers.

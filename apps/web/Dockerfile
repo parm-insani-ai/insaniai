@@ -1,4 +1,4 @@
-# Insani operator console and the buyer / supplier pages.
+# Mardana operator console and the buyer / supplier pages.
 # NOT YET BUILT OR RUN by the author: no Docker daemon was available. See docs/OPERATIONS.md.
 FROM node:22-slim AS build
 WORKDIR /app

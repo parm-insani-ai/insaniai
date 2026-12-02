@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restore a backup into an EMPTY database, then check it.
 #   scripts/restore.sh <backup-file> <target-database-url>
-# Refuses to run if the target already has Insani tables, so it cannot overwrite live data.
+# Refuses to run if the target already has Mardana tables, so it cannot overwrite live data.
 set -euo pipefail
 file="${1:?Usage: scripts/restore.sh <backup-file> <target-database-url>}"
 url="${2:?Usage: scripts/restore.sh <backup-file> <target-database-url>}"

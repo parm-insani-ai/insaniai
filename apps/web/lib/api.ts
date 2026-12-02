@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Tokens } from "./types";
 
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const ACCESS = "insani.access";
-const REFRESH = "insani.refresh";
+const ACCESS = "mardana.access";
+const REFRESH = "mardana.refresh";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

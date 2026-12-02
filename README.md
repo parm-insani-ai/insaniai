@@ -1,15 +1,15 @@
-# Insani
+# Mardana
 
 Agentic construction commerce marketplace.
 
-Insani autonomously discovers construction developments, identifies
+Mardana autonomously discovers construction developments, identifies
 procurement requirements, finds qualified businesses, matches both parties,
 and facilitates transactions — without requiring either side to register
 first.
 
 **V1 market:** Halifax Regional Municipality, Nova Scotia.
 
-**V1 user:** Insani operators (internal). External participants interact
+**V1 user:** Mardana operators (internal). External participants interact
 through email, phone, and secure transaction-specific links.
 
 ## Marketplaces

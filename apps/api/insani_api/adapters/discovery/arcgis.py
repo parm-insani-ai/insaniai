@@ -10,7 +10,7 @@ import httpx
 PAGE_SIZE = 500
 MAX_RECORDS = 5000
 TIMEOUT_SECONDS = 30.0
-USER_AGENT = "insani-api/0.2"
+USER_AGENT = "open-data-client/0.2"
 PAGE_PAUSE_SECONDS = 0.5  # be a polite client
 RATE_LIMIT_BACKOFF_SECONDS = (3.0, 10.0)
 

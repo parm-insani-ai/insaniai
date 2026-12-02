@@ -49,7 +49,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen">
       <nav className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-white">
         <div className="px-5 py-4 text-lg font-semibold tracking-tight">
-          insani<span className="text-brand">.</span>
+          mardana<span className="text-brand">.</span>
         </div>
         <ul className="flex-1 overflow-y-auto px-2 pb-4">
           {NAV.map((n) => {

@@ -44,7 +44,7 @@ function ConsentForm({ contact, bases, onDone }: { contact: Contact; bases: Reco
         <input type="checkbox" name="confirmed" required className="mt-0.5" />
         <span>
           I have checked this myself{basis === "conspicuous_publication" ? ", including that the page has no “no unsolicited email” notice" : ""}.
-          Insani records my answer; it does not judge whether it meets anti-spam law.
+          Mardana records my answer; it does not judge whether it meets anti-spam law.
         </span>
       </label>
       <button className="btn btn-primary">Save and allow email</button>
