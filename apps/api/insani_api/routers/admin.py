@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from insani_api.core import ops_metrics
 from insani_api.core.db import get_db
 from insani_api.core.security import Principal, current_principal, require_admin
-from insani_api.models import AgentRun, ApprovalRequest, AuditLog, User
+from insani_api.models import AgentRun, ApprovalRequest, AuditLog, Organization, User
 
 router = APIRouter(prefix="/v1", tags=["Operations"])
 
@@ -56,8 +56,12 @@ async def ops_status(p: Principal = Depends(current_principal), db: AsyncSession
     approval_hours = (now - oldest_approval).total_seconds() / 3600 if oldest_approval else 0.0
     failed_rate = failed / total if total else 0.0
 
+    paused = (
+        await db.execute(select(Organization.agents_paused).where(Organization.id == p.organization_id))
+    ).scalar_one()
     alerts = []
-    if queued_minutes > WORKER_STALL_MINUTES:
+    # While agents are paused, runs are *meant* to wait; the console already says so.
+    if queued_minutes > WORKER_STALL_MINUTES and not paused:
         alerts.append({"level": "warning", "code": "worker_stalled",
                        "message": f"An agent run has waited {queued_minutes:.0f} minutes. The agent worker is probably not running."})
     if total >= MIN_SAMPLE and failed_rate > FAILED_RUN_RATE:
@@ -72,6 +76,7 @@ async def ops_status(p: Principal = Depends(current_principal), db: AsyncSession
     return {
         "checked_at": now,
         "agent_runs_24h": total, "agent_runs_failed_24h": failed, "agent_failure_rate_24h": round(failed_rate, 4),
+        "agents_paused": paused,
         "oldest_queued_run_minutes": round(queued_minutes, 1),
         "oldest_pending_approval_hours": round(approval_hours, 1),
         "public_requests_last_hour": public_requests, "public_error_rate_last_hour": round(public_rate, 4),

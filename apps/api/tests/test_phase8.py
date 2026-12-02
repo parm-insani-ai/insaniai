@@ -26,6 +26,11 @@ async def test_alerts_fire_at_the_documented_thresholds(client, admin, other_org
         await db.execute(update(AgentRun).values(created_at=datetime.now(timezone.utc) - timedelta(minutes=30)))
         await db.commit()
     assert await _codes(client, admin) == ["worker_stalled"]
+    # Paused on purpose: the run is meant to wait, so the worker is not blamed.
+    await client.post("/v1/agents/pause", headers=admin)
+    assert await _codes(client, admin) == []
+    await client.post("/v1/agents/resume", headers=admin)
+    assert await _codes(client, admin) == ["worker_stalled"]
     await orchestrator.process_next(factory)
 
     # The diagnostic run left an approval waiting; after a day that alerts too.

@@ -111,7 +111,8 @@ export function Shell({ children }: { children: ReactNode }) {
         ))}
         {o?.agents_paused && (
           <div className="border-b border-bad/20 bg-bad-tint px-6 py-1.5 text-xs font-medium text-bad">
-            Agents are paused. No queued runs will start until an admin resumes them.
+            Agents are paused. No queued runs will start until an admin resumes them: open Agents and click
+            “Resume agents”.
           </div>
         )}
         <main className="mx-auto max-w-6xl px-6 py-6">{children}</main>
